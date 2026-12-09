@@ -2,6 +2,7 @@ import type { ServiceInput } from '@shared/schema';
 import type { Service, ServiceSummary } from '@shared/types';
 import type { DeviceSettings, DevicesSnapshot, SerialLogEntry } from '@shared/devices';
 import type { ShowCommand, ShowSnapshot } from '@shared/protocol';
+import type { ContiRules } from '@shared/conti';
 import type { StagePlot, StagePlotInput, StagePlotSummary } from '@shared/stagePlot';
 import { askPin, getPin, setPin } from './pin';
 
@@ -77,6 +78,10 @@ export const api = {
   createStagePlot: (input: StagePlotInput) => request<StagePlot>('POST', '/api/stageplots', input),
   saveStagePlot: (id: string, input: StagePlotInput) => request<StagePlot>('PUT', `/api/stageplots/${id}`, input),
   deleteStagePlot: (id: string) => request<void>('DELETE', `/api/stageplots/${id}`),
+  // 콘티 초안
+  contiRules: () => request<ContiRules>('GET', '/api/conti/rules'),
+  defaultContiRules: () => request<ContiRules>('GET', '/api/conti/rules/default'),
+  saveContiRules: (rules: ContiRules) => request<ContiRules>('PUT', '/api/conti/rules', rules),
 };
 
 /**

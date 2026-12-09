@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ContiPage } from './pages/ContiPage';
 import { CueScreenPage } from './pages/CueScreenPage';
 import { EditorPage } from './pages/EditorPage';
 import { DevicesPage } from './pages/DevicesPage';
@@ -19,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/editor" element={<EditorPage />} />
         <Route path="/editor/:id" element={<EditorPage />} />
         <Route path="/devices" element={<DevicesPage />} />
+        <Route path="/conti" element={<ContiPage />} />
         <Route path="/stageplot" element={<StagePlotPage />} />
         <Route path="/stageplot/:id" element={<StagePlotPage />} />
         <Route path="/cam/:n" element={<CueScreenPage />} />
