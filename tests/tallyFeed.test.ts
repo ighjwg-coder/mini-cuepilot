@@ -91,13 +91,14 @@ describe('기기용 탈리 · HTTP', () => {
     let raw = '';
     sock.on('data', (d: Buffer) => (raw += d.toString('utf8')));
     sock.write('GET /api/tally/stream?cam=2 HTTP/1.0\r\nHost: camcue\r\n\r\n');
-    await until(() => raw.includes('data: '));
+    await until(() => /data: [^\n]*\n\n/.test(raw));
     const [head, body] = raw.split('\r\n\r\n');
     expect(head).toMatch(/^HTTP\/1\.1 200/);
     expect(head.toLowerCase()).toContain('content-type: text/event-stream');
     expect(head.toLowerCase()).not.toContain('transfer-encoding');
     // 가상 ATEM 은 PGM 1 · PVW 2 로 시작
-    expect(body).toBe('retry: 2000\ndata: v=1&cam=2&st=pvw&real=1&rh=0&shot=&next=MS&in=2&now=CAM+1\n\n');
+    // 연결 확인 줄(": ka")은 40ms 마다 오므로 느린 PC 에서는 첫 데이터와 같이 도착할 수 있다 → 첫 데이터까지만 비교
+    expect(body.replace(/(: ka\n\n)+/g, '')).toBe('retry: 2000\ndata: v=1&cam=2&st=pvw&real=1&rh=0&shot=&next=MS&in=2&now=CAM+1\n\n');
 
     runtime.command({ command: 'JUMP', actIndex: 0, cueIndex: 1 }); // CAM2 큐로
     await runtime.idle();
