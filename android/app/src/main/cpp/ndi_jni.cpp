@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -40,12 +41,20 @@ struct Receiver {
   std::atomic<int64_t> drawn{0};
 };
 
-std::string str(JNIEnv* env, jstring s) {
-  if (!s) return {};
-  const char* c = env->GetStringUTFChars(s, nullptr);
-  std::string out = c ? c : "";
-  if (c) env->ReleaseStringUTFChars(s, c);
+// 문자열은 표준 UTF-8 바이트 배열로 주고받는다.
+// (JNI 의 GetStringUTFChars/NewStringUTF 는 "Modified UTF-8" 이라 이모지 등이 든 NDI 이름이 깨지거나 앱이 멈출 수 있음)
+std::string bytes(JNIEnv* env, jbyteArray a) {
+  if (!a) return {};
+  const jsize n = env->GetArrayLength(a);
+  std::string out(static_cast<size_t>(n), '\0');
+  if (n > 0) env->GetByteArrayRegion(a, 0, n, reinterpret_cast<jbyte*>(&out[0]));
   return out;
+}
+
+jbyteArray toBytes(JNIEnv* env, const std::string& s) {
+  jbyteArray a = env->NewByteArray(static_cast<jsize>(s.size()));
+  if (a && !s.empty()) env->SetByteArrayRegion(a, 0, static_cast<jsize>(s.size()), reinterpret_cast<const jbyte*>(s.data()));
+  return a;
 }
 
 void draw(Receiver* r, const NDIlib_video_frame_v2_t& v) {
@@ -83,6 +92,9 @@ void loop(Receiver* r) {
     if (type == NDIlib_frame_type_video) {
       draw(r, video);
       NDIlib_recv_free_video_v2(r->recv, &video);
+    } else if (type == NDIlib_frame_type_error) {
+      // 연결이 끊긴 직후 등: 곧바로 다시 부르면 CPU 를 계속 씀 → 잠깐 쉬고 다시 (SDK 가 알아서 재연결)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
   }
 }
@@ -101,8 +113,8 @@ JNIEXPORT jstring JNICALL Java_com_camcue_app_NdiNative_version(JNIEnv* env, jcl
 }
 
 // ── 소스 찾기 ──
-JNIEXPORT jlong JNICALL Java_com_camcue_app_NdiNative_findCreate(JNIEnv* env, jclass, jstring extraIps) {
-  const std::string ips = str(env, extraIps);
+JNIEXPORT jlong JNICALL Java_com_camcue_app_NdiNative_findCreate(JNIEnv* env, jclass, jbyteArray extraIps) {
+  const std::string ips = bytes(env, extraIps);
   NDIlib_find_create_t create;
   create.show_local_sources = true;
   create.p_groups = nullptr;
@@ -110,22 +122,31 @@ JNIEXPORT jlong JNICALL Java_com_camcue_app_NdiNative_findCreate(JNIEnv* env, jc
   return reinterpret_cast<jlong>(NDIlib_find_create_v2(&create));
 }
 
-/** 소스 목록: "이름\n주소" 문자열 배열 */
+/**
+ * 소스 목록: "이름\n주소" (UTF-8 바이트) 배열.
+ * NDIlib_find_wait_for_sources 는 목록이 "처음 바뀔 때" 바로 돌아오므로, 소스가 여럿이면
+ * 일부만 잡힐 수 있다 → 정해진 시간 동안 계속 기다려 모은다.
+ */
 JNIEXPORT jobjectArray JNICALL Java_com_camcue_app_NdiNative_findSources(JNIEnv* env, jclass, jlong handle, jint timeoutMs) {
   auto find = reinterpret_cast<NDIlib_find_instance_t>(handle);
-  jclass stringClass = env->FindClass("java/lang/String");
-  if (!find) return env->NewObjectArray(0, stringClass, nullptr);
-  NDIlib_find_wait_for_sources(find, static_cast<uint32_t>(std::max(0, static_cast<int>(timeoutMs))));
+  jclass byteArrayClass = env->FindClass("[B");
+  if (!find) return env->NewObjectArray(0, byteArrayClass, nullptr);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(0, static_cast<int>(timeoutMs)));
+  for (;;) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+    if (left <= 0) break;
+    NDIlib_find_wait_for_sources(find, static_cast<uint32_t>(left));
+  }
   uint32_t count = 0;
   const NDIlib_source_t* sources = NDIlib_find_get_current_sources(find, &count);
-  jobjectArray out = env->NewObjectArray(static_cast<jsize>(count), stringClass, nullptr);
+  jobjectArray out = env->NewObjectArray(static_cast<jsize>(count), byteArrayClass, nullptr);
   for (uint32_t i = 0; i < count; ++i) {
     std::string item = sources[i].p_ndi_name ? sources[i].p_ndi_name : "";
     item += "\n";
     if (sources[i].p_url_address) item += sources[i].p_url_address;
-    jstring s = env->NewStringUTF(item.c_str());
-    env->SetObjectArrayElement(out, static_cast<jsize>(i), s);
-    env->DeleteLocalRef(s);
+    jbyteArray b = toBytes(env, item);
+    env->SetObjectArrayElement(out, static_cast<jsize>(i), b);
+    env->DeleteLocalRef(b);
   }
   return out;
 }
@@ -135,9 +156,9 @@ JNIEXPORT void JNICALL Java_com_camcue_app_NdiNative_findDestroy(JNIEnv*, jclass
 }
 
 // ── 수신 ──
-JNIEXPORT jlong JNICALL Java_com_camcue_app_NdiNative_recvCreate(JNIEnv* env, jclass, jstring name, jstring url, jboolean lowBandwidth) {
-  const std::string n = str(env, name);
-  const std::string u = str(env, url);
+JNIEXPORT jlong JNICALL Java_com_camcue_app_NdiNative_recvCreate(JNIEnv* env, jclass, jbyteArray name, jbyteArray url, jboolean lowBandwidth) {
+  const std::string n = bytes(env, name);
+  const std::string u = bytes(env, url);
   NDIlib_source_t source;
   source.p_ndi_name = n.c_str();
   source.p_url_address = u.empty() ? nullptr : u.c_str();

@@ -7,6 +7,17 @@ interface CamCueAppBridge {
   version(): string;
   /** 화면 방향 auto / portrait / landscape (v0.0.6 앱부터) */
   setOrientation?(mode: string): void;
+  // ── PGM 모니터 (NDI®, v0.1.4 앱부터) ──
+  /** NDI 를 쓸 수 있는 앱인가 */
+  hasPgm?(): boolean;
+  /** 지금 켜져 있는가 */
+  pgmOn?(): boolean;
+  /** 켜기/끄기 → 바뀐 상태 */
+  togglePgm?(): boolean;
+  /** 소스 설정 창 열기 */
+  pgmSettings?(): void;
+  /** 웹 화면이 [PGM] 버튼을 그렸다고 알림 (앱 자체 버튼을 숨김) */
+  pgmButtonShown?(): void;
 }
 
 const bridge = (globalThis as { CamCueApp?: CamCueAppBridge }).CamCueApp;
@@ -44,5 +55,49 @@ export function setOrientation(mode: 'auto' | 'portrait' | 'landscape') {
     bridge?.setOrientation?.(mode);
   } catch {
     // 구버전 앱 — 무시
+  }
+}
+
+// ── PGM 모니터 (NDI®) ──
+/** 이 앱이 PGM 모니터(NDI)를 지원하는가 (브라우저·구버전 앱·NDI 를 못 쓰는 기기는 false) */
+export function canPgm(): boolean {
+  try {
+    return bridge?.hasPgm?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export function pgmOn(): boolean {
+  try {
+    return bridge?.pgmOn?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+/** 켜기/끄기 → 바뀐 상태 */
+export function togglePgm(): boolean {
+  try {
+    return bridge?.togglePgm?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export function openPgmSettings() {
+  try {
+    bridge?.pgmSettings?.();
+  } catch {
+    // 무시
+  }
+}
+
+/** 웹 화면에 [PGM] 버튼이 있음을 앱에 알림 → 앱이 화면 구석의 자체 버튼을 숨김 */
+export function notifyPgmButton() {
+  try {
+    bridge?.pgmButtonShown?.();
+  } catch {
+    // 무시
   }
 }

@@ -12,7 +12,7 @@ import type { EngineState } from '@shared/engine';
 import { SHOT_LABEL, cameraColor, formatClock } from '../lib/format';
 import { useShow, useTicker } from '../lib/useShow';
 import { useWakeLock } from '../lib/useWakeLock';
-import { canSetOrientation, inApp, setOrientation, vibrate } from '../lib/appBridge';
+import { canPgm, canSetOrientation, inApp, notifyPgmButton, openPgmSettings, pgmOn, setOrientation, togglePgm, vibrate } from '../lib/appBridge';
 import { loadCueSettings, saveCueSettings, type CueSettings } from '../lib/cueSettings';
 import './cuescreen.css';
 
@@ -67,6 +67,17 @@ function CueScreen({ camera }: { camera: number }) {
     if (urlView) setSearch({}, { replace: true });
   };
   const [showSettings, setShowSettings] = useState(false);
+  // PGM 모니터 (NDI®, 안드로이드 앱 v0.1.4~): 버튼을 웹 화면 위쪽에 두고 앱의 구석 버튼은 숨긴다
+  const pgmAvailable = canPgm();
+  const [pgm, setPgm] = useState(() => pgmOn());
+  useEffect(() => {
+    if (pgmAvailable) notifyPgmButton();
+  }, [pgmAvailable]);
+  const pgmButton = pgmAvailable ? (
+    <button className={`cs-pgm ${pgm ? 'on' : ''}`} onClick={() => setPgm(togglePgm())} aria-label="PGM 영상 (NDI)">
+      PGM
+    </button>
+  ) : null;
   const [showList, setShowList] = useState(false);
   const [changedAt, setChangedAt] = useState(0);
   useTicker(100);
@@ -224,6 +235,7 @@ function CueScreen({ camera }: { camera: number }) {
           {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
           <span className="cs-spacer" />
           <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
+          {pgmButton}
           <button className="cs-gear" onClick={() => setShowSettings(true)} aria-label="화면 설정">
             ⚙
           </button>
@@ -274,6 +286,7 @@ function CueScreen({ camera }: { camera: number }) {
         <span className="cs-spacer" />
         {state?.held && <span className="cs-hold">HOLD</span>}
         <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
+        {pgmButton}
         <button className="cs-gear" onClick={() => setShowList(true)} aria-label="내 큐 목록">
           ☰
         </button>
@@ -505,6 +518,21 @@ function SettingsPanel({
             ]}
             onChange={(v) => set({ orientation: v })}
           />
+        )}
+        {canPgm() && (
+          <div className="cs-choice">
+            <button
+              className="cs-settings-close"
+              style={{ width: '100%' }}
+              onClick={() => {
+                onClose();
+                openPgmSettings();
+              }}
+            >
+              PGM 영상 소스 설정 (NDI®)
+            </button>
+            <div className="cs-choice-help">위쪽 [PGM] 버튼으로 OBS 등의 NDI® 영상을 띄웁니다. NDI® is a registered trademark of Vizrt NDI AB · ndi.video</div>
+          </div>
         )}
         <button className="cs-settings-close" onClick={onClose}>
           닫기

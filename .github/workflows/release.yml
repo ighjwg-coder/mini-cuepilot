@@ -227,7 +227,9 @@ jobs:
           & $iscc /Q "/DAppVersion=${{ steps.ver.outputs.version }}" installer\CamCue.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # 안드로이드 앱(NDI® 포함)은 저장소 Secret APK_ZIP_PASSWORD 가 있으면 비밀번호 걸린 zip 으로만 Release 에 올린다
+      # 안드로이드 앱(NDI® 포함)은 Release 에 공개 APK 로 올리지 않는다 (비공개 배포).
+      #  - 저장소 Secret APK_ZIP_PASSWORD 가 있으면 비밀번호 걸린 zip 으로만 첨부
+      #  - 없으면 첨부하지 않음 (안전한 쪽). 폰 설치는 캠큐 PC 홈 화면의 QR 로
       - name: 안드로이드 앱 첨부 형식
         id: apk
         env:
@@ -235,14 +237,13 @@ jobs:
         run: |
           $v = '${{ steps.ver.outputs.version }}'
           $apk = Get-ChildItem apk\*.apk | Select-Object -First 1
+          New-Item -ItemType Directory -Force apkzip | Out-Null
           if ($env:APK_ZIP_PASSWORD) {
-            New-Item -ItemType Directory -Force apkzip | Out-Null
             & 7z a -tzip -mem=AES256 "-p$env:APK_ZIP_PASSWORD" "apkzip\CamCue-Android-v$v.apk.zip" $apk.FullName | Out-Null
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            "asset=apkzip/*.zip" >> $env:GITHUB_OUTPUT
             "locked=true" >> $env:GITHUB_OUTPUT
           } else {
-            "asset=apk/*.apk" >> $env:GITHUB_OUTPUT
+            Write-Host "::warning::저장소 Secret APK_ZIP_PASSWORD 가 없어 안드로이드 앱을 Release 에 첨부하지 않습니다 (캠큐 PC QR 설치는 그대로)"
             "locked=false" >> $env:GITHUB_OUTPUT
           }
 
@@ -251,7 +252,7 @@ jobs:
           $v = '${{ steps.ver.outputs.version }}'
           $notes = npx tsx scripts/changelog.ts notes $v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $apkRow = "| ``CamCue-Android-v$v.apk`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
+          $apkRow = "| (첨부 안 함) | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **캠큐 PC 홈 화면의 QR 로 설치** |"
           if ('${{ steps.apk.outputs.locked }}' -eq 'true') {
             $apkRow = "| ``CamCue-Android-v$v.apk.zip`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **비밀번호 걸린 압축** (반디집·7-Zip 으로 풀기, 비밀번호는 관리자에게). 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
           }
@@ -303,4 +304,4 @@ jobs:
             release/*.zip
             release/*.exe
             release/*.bin
-            ${{ steps.apk.outputs.asset }}
+            apkzip/*.zip

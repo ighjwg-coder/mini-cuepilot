@@ -378,6 +378,22 @@
 }
 
 /* 설정 */
+.cs-pgm {
+  background: none;
+  border: 0.3vmin solid #4b5563;
+  border-radius: 1vmin;
+  color: #9ca3af;
+  font-size: 3vmin;
+  font-weight: 800;
+  padding: 0.5vmin 1.4vmin;
+  margin-left: 1.5vmin;
+  line-height: 1.2;
+}
+.cs-pgm.on {
+  color: #fff;
+  border-color: #3b82f6;
+  background: #1e3a8a;
+}
 .cs-gear {
   background: none;
   border: none;
@@ -579,8 +595,11 @@
 .cs-simple-onair .cs-simple-label,
 .cs-simple-pvw .cs-simple-label,
 .cs-simple-onair .cs-gear,
-.cs-simple-pvw .cs-gear {
+.cs-simple-pvw .cs-gear,
+.cs-simple-onair .cs-pgm,
+.cs-simple-pvw .cs-pgm {
   color: #fff;
+  border-color: rgba(255, 255, 255, 0.6);
 }
 .cs-simple-pvw {
   background: #0f7a35;
