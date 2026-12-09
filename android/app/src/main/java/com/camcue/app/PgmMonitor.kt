@@ -5,8 +5,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -20,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.text.TextUtils
 import android.widget.ScrollView
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -30,7 +33,9 @@ import java.net.URLDecoder
 /**
  * PGM 모니터: OBS 등에서 보내는 NDI® 영상(PGM)을 띄우고, 테두리로 내 카메라 탈리를 보여 준다.
  *  - 탈리는 캠큐 서버의 /api/tally/stream?cam=N (기기용 탈리 통로)에서 받는다 → 스위처 종류와 무관
- *  - 기본은 저대역 프록시(약 640×360)로 받아 Wi-Fi 부담을 줄인다
+ *  - 기본은 저대역 프록시(약 640×360)로 받아 Wi-Fi 부담을 줄인다 (오디오는 받지 않음)
+ *  - 영상은 네이티브(ndi_jni.cpp)가 화면 주사(vsync)에 맞춰 고른 간격으로 GPU 로 그린다
+ *  - 보는 동안 Wi-Fi 저지연 모드(절전 끔)를 켠다 → 패킷이 몰려 오는 현상(지터) 감소
  * NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
  */
 class PgmMonitor(private val activity: Activity) : FrameLayout(activity), SurfaceHolder.Callback {
@@ -40,7 +45,10 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         private const val PREF_URL = "ndi_source_url"
         private const val PREF_IPS = "ndi_extra_ips"
         private const val PREF_LOW = "ndi_low_bandwidth"
+        private const val PREF_PACING = "ndi_pacing"
         private const val FIND_MS = 3000
+        /** 연결은 됐는데 이 시간 동안 영상이 한 장도 없으면 "오디오 제외" 요청을 빼고 다시 연결 (오래된 송출기 대비) */
+        private const val VIDEO_ONLY_GRACE_MS = 5000L
         const val NDI_NOTICE = "NDI® is a registered trademark of Vizrt NDI AB"
         const val NDI_URL = "https://ndi.video"
 
@@ -76,7 +84,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     private val surface = SurfaceView(activity)
     private val frame = FrameLayout(activity)
     private val tallyLabel = Ui.text(activity, "", 15f, Color.WHITE, bold = true)
-    private val status = Ui.text(activity, "", 12f, Ui.TEXT)
+    private val status = Ui.text(activity, "", 11f, Ui.TEXT)
     private val message = Ui.text(activity, "", 15f, Ui.TEXT)
 
     /** 소스를 고른 뒤 부를 함수 (모니터가 꺼져 있으면 켜기 등) */
@@ -89,9 +97,14 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     private var surfaceReady = false
     private var videoW = 16
     private var videoH = 9
-    private var lastDrawn = 0L
+    private var lastShown = 0L
     private var lastStatsAt = 0L
+    private var connectedAt = 0L
+    /** 이번 실행에서 "오디오 제외(video only)" 요청이 안 통한 송출기를 만났으면 일반 방식으로 */
+    private var videoOnlyBroken = false
+    private var usingVideoOnly = false
     private var multicast: WifiManager.MulticastLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     // 탈리 (캠큐 서버)
     @Volatile private var host = ""
@@ -103,20 +116,26 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
 
     init {
         setBackgroundColor(Color.BLACK)
+        surface.holder.setFormat(PixelFormat.RGBX_8888)
         surface.holder.addCallback(this)
         frame.setPadding(Ui.dp(activity, 4), Ui.dp(activity, 4), Ui.dp(activity, 4), Ui.dp(activity, 4))
         frame.setBackgroundColor(Ui.BORDER)
         frame.addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(frame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
 
+        // 탈리·상태 글자는 크기를 고정 → 탈리가 바뀌어도 화면 배치를 다시 계산하지 않음 (UI 스레드 부담 ↓)
         tallyLabel.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 2), Ui.dp(activity, 8), Ui.dp(activity, 2))
-        tallyLabel.visibility = View.GONE
-        addView(tallyLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+        tallyLabel.gravity = Gravity.CENTER
+        tallyLabel.isSingleLine = true
+        tallyLabel.visibility = View.INVISIBLE
+        addView(tallyLabel, LayoutParams(Ui.dp(activity, 104), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
             setMargins(Ui.dp(activity, 10), Ui.dp(activity, 10), 0, 0)
         })
         status.setShadowLayer(3f, 0f, 0f, Color.BLACK)
-        addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(Ui.dp(activity, 10), 0, 0, Ui.dp(activity, 8))
+        status.isSingleLine = true
+        status.ellipsize = TextUtils.TruncateAt.END
+        addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(Ui.dp(activity, 10), 0, Ui.dp(activity, 10), Ui.dp(activity, 6))
         })
         message.gravity = Gravity.CENTER
         message.setShadowLayer(3f, 0f, 0f, Color.BLACK)
@@ -162,8 +181,16 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     fun start() {
         if (running) return
         running = true
-        multicast = (activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-            .createMulticastLock("camcue-ndi").apply { setReferenceCounted(false); acquire() }
+        val wifi = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        multicast = wifi.createMulticastLock("camcue-ndi").apply { setReferenceCounted(false); acquire() }
+        // Wi-Fi 절전을 끄고 지연 우선으로 (앱이 화면에 떠 있는 동안만 효과). 절전 중엔 패킷이 묶여 몰려 와 화면이 덜컥거림
+        wifiLock = try {
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifi.createWifiLock(mode, "camcue-ndi-pgm").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {
+            null
+        }
         connect()
         restartTally()
         main.post(statsLoop)
@@ -177,6 +204,8 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         disconnect()
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wifiLock = null
     }
 
     // ── NDI 수신 ──
@@ -189,9 +218,11 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         }
         val url = prefs.getString(PREF_URL, "")
         val low = prefs.getBoolean(PREF_LOW, true)
+        val pacing = prefs.getInt(PREF_PACING, NdiNative.PACING_SMOOTH)
+        val videoOnly = !videoOnlyBroken
         showMessage("$name\n연결 중…")
         Thread {
-            val h = NdiNative.receive(name, url, low)
+            val h = NdiNative.receive(name, url, low, videoOnly, pacing)
             main.post {
                 // 그사이 꺼졌거나 다른 연결을 시작했으면 이 수신기는 버린다 (남겨 두면 계속 받음)
                 if (!running || my != attempt) {
@@ -203,7 +234,9 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                     return@post
                 }
                 recv = h
-                lastDrawn = 0
+                usingVideoOnly = videoOnly
+                connectedAt = System.currentTimeMillis()
+                lastShown = 0
                 lastStatsAt = 0
                 if (surfaceReady) NdiNative.recvSetSurface(h, surface.holder.surface)
             }
@@ -232,7 +265,11 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         attempt++
         val h = recv
         recv = 0L
-        if (h != 0L) Thread { NdiNative.recvDestroy(h) }.start()
+        if (h != 0L) {
+            // 화면(Surface)부터 바로 놓게 함 → 새 수신기가 같은 화면에 곧바로 그릴 수 있음. 정리는 뒤에서
+            NdiNative.recvSetSurface(h, null)
+            Thread { NdiNative.recvDestroy(h) }.start()
+        }
     }
 
     private fun reconnect() {
@@ -259,9 +296,6 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             if (h != 0L) {
                 val s = NdiNative.recvStats(h)
                 val now = System.currentTimeMillis()
-                val fps = if (lastStatsAt > 0) (s[5] - lastDrawn) * 1000.0 / (now - lastStatsAt) else 0.0
-                lastDrawn = s[5]
-                lastStatsAt = now
                 val w = s[3].toInt()
                 val hgt = s[4].toInt()
                 if (w > 0 && hgt > 0 && (w * videoH != hgt * videoW)) {
@@ -271,10 +305,30 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                 }
                 val name = prefs.getString(PREF_NAME, "") ?: ""
                 if (s[0] == 0L) showMessage("$name\n연결 중… (OBS NDI 출력 · 같은 Wi-Fi 확인)") else if (s[5] > 0) hideMessage()
-                status.text = if (s[0] > 0) "NDI® · ${w}×${hgt} · ${"%.0f".format(fps)}fps · 끊김 ${s[2]}" else "NDI® · 연결 대기"
+                // 연결은 됐는데 영상이 안 옴 → "오디오 제외" 요청을 모르는 송출기일 수 있음 → 일반 방식으로 다시
+                if (usingVideoOnly && s[0] > 0 && s[1] == 0L && now - connectedAt > VIDEO_ONLY_GRACE_MS) {
+                    videoOnlyBroken = true
+                    reconnect()
+                    main.postDelayed(this, 1000)
+                    return
+                }
+                status.text = if (s[0] > 0 && w > 0) statusLine(s, now) else "NDI® · 연결 대기"
+                lastShown = s[5]
+                lastStatsAt = now
             }
             main.postDelayed(this, 1000)
         }
+    }
+
+    /** 예: NDI® 1920×1080 · 30fps · 화면 120Hz · 버퍼 +8ms · 끊김 0 */
+    private fun statusLine(s: LongArray, now: Long): String {
+        val shownFps = if (lastStatsAt > 0 && now > lastStatsAt) (s[5] - lastShown) * 1000.0 / (now - lastStatsAt) else 0.0
+        val sb = StringBuilder("NDI® ${s[3]}×${s[4]} · ${"%.0f".format(shownFps)}fps")
+        if (s[9] > 0) sb.append(" · 화면 ${"%.0f".format(s[9] / 1000.0)}Hz")
+        if (prefs.getInt(PREF_PACING, NdiNative.PACING_SMOOTH) != NdiNative.PACING_DIRECT) sb.append(" · 버퍼 +${s[8] / 1000}ms")
+        sb.append(" · 끊김 ${s[2] + s[6]}")
+        if (s[11] == 3L) sb.append(" · CPU")
+        return sb.toString()
     }
 
     // ── 탈리 (캠큐 서버 기기용 통로) ──
@@ -327,6 +381,9 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         showTally("off")
     }
 
+    private val tallyPgm by lazy { Ui.box(activity, Ui.BAD, Ui.BAD, 1, 6) }
+    private val tallyPvw by lazy { Ui.box(activity, Ui.OK, Ui.OK, 1, 6) }
+
     private fun parse(q: String): Map<String, String> = q.split('&').mapNotNull {
         val i = it.indexOf('=')
         if (i <= 0) null else it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
@@ -337,18 +394,18 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             "pgm" -> {
                 frame.setBackgroundColor(Ui.BAD)
                 tallyLabel.text = "● ON AIR"
-                tallyLabel.background = Ui.box(activity, Ui.BAD, Ui.BAD, 1, 6)
+                tallyLabel.background = tallyPgm
                 tallyLabel.visibility = View.VISIBLE
             }
             "pvw" -> {
                 frame.setBackgroundColor(Ui.OK)
                 tallyLabel.text = "PVW"
-                tallyLabel.background = Ui.box(activity, Ui.OK, Ui.OK, 1, 6)
+                tallyLabel.background = tallyPvw
                 tallyLabel.visibility = View.VISIBLE
             }
             else -> {
                 frame.setBackgroundColor(Ui.BORDER)
-                tallyLabel.visibility = View.GONE
+                tallyLabel.visibility = View.INVISIBLE
             }
         }
     }
@@ -396,6 +453,25 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         }
         col.addView(low)
 
+        // 화면 리듬: 지연 ↔ 부드러움
+        col.addView(Ui.text(ctx, "화면 리듬", 14f, Ui.TEXT, bold = true).apply { setPadding(0, Ui.dp(ctx, 12), 0, 0) })
+        val pacingNow = prefs.getInt(PREF_PACING, NdiNative.PACING_SMOOTH)
+        val pacingGroup = RadioGroup(ctx)
+        listOf(
+            NdiNative.PACING_SMOOTH to "부드럽게 (기본) — Wi-Fi 흔들림만큼만 자동으로 기다림",
+            NdiNative.PACING_SMOOTHER to "더 부드럽게 — 불안정한 Wi-Fi (지연 조금 늘어남)",
+            NdiNative.PACING_DIRECT to "지연 최소 — 도착 즉시 표시 (화면 전환·움직임에서 덜컥거릴 수 있음)",
+        ).forEach { (value, label) ->
+            pacingGroup.addView(RadioButton(ctx).apply {
+                id = View.generateViewId()
+                text = label
+                tag = value
+                setTextColor(Ui.TEXT)
+                isChecked = value == pacingNow
+            })
+        }
+        col.addView(pacingGroup)
+
         // NDI 사용 조건: NDI 를 고르는 곳 가까이에 ndi.video 링크와 상표 표기
         col.addView(Ui.text(ctx, NDI_NOTICE, 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(ctx, 16), 0, 0) })
         col.addView(Ui.text(ctx, "ndi.video  ↗", 14f, Ui.ACCENT, bold = true).apply {
@@ -434,7 +510,8 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             .setView(ScrollView(ctx).apply { addView(col) })
             .setPositiveButton("연결") { _, _ ->
                 val checked = group.findViewById<RadioButton>(group.checkedRadioButtonId)
-                val e = prefs.edit().putString(PREF_IPS, ips.text.toString().trim()).putBoolean(PREF_LOW, low.isChecked)
+                val pacing = pacingGroup.findViewById<RadioButton>(pacingGroup.checkedRadioButtonId)?.tag as Int? ?: NdiNative.PACING_SMOOTH
+                val e = prefs.edit().putString(PREF_IPS, ips.text.toString().trim()).putBoolean(PREF_LOW, low.isChecked).putInt(PREF_PACING, pacing)
                 if (checked != null) {
                     val src = sources[checked.tag as Int]
                     e.putString(PREF_NAME, src.name).putString(PREF_URL, src.url)
