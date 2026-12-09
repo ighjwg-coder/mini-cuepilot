@@ -1,0 +1,159 @@
+.plot-page {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 16px;
+  padding: 16px;
+  align-items: start;
+}
+
+.plot-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.plot-side h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.plot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.plot-list button {
+  text-align: left;
+}
+
+.plot-list button.active {
+  border-color: var(--accent);
+}
+
+.plot-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.plot-field input {
+  font-size: 14px;
+}
+
+.plot-hint {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+
+.plot-error {
+  border-color: var(--pgm);
+  cursor: pointer;
+  white-space: normal;
+}
+
+.plot-cams {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.plot-cam-chip {
+  padding: 6px 2px;
+  font-size: 12px;
+  border-width: 2px;
+  opacity: 0.6;
+}
+
+.plot-cam-chip.placed {
+  opacity: 1;
+}
+
+.plot-cam-chip.active {
+  background: var(--panel-2);
+  outline: 2px solid #fff;
+}
+
+.plot-props {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.plot-canvas {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+
+.plot-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 110px);
+  touch-action: none;
+  user-select: none;
+}
+
+.plot-grid line {
+  stroke: rgba(255, 255, 255, 0.05);
+  stroke-width: 1;
+}
+
+.plot-audience {
+  fill: var(--muted);
+  font-size: 18px;
+}
+
+.plot-zone {
+  cursor: move;
+}
+
+.plot-zone-label {
+  fill: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 3px;
+}
+
+.plot-handle {
+  fill: #fff;
+  stroke: #0b0d10;
+  stroke-width: 2;
+  cursor: nwse-resize;
+}
+
+.plot-cam {
+  cursor: move;
+}
+
+.plot-rotate {
+  cursor: grab;
+}
+
+.plot-cam-label {
+  fill: #0b0d10;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .plot-page {
+    grid-template-columns: 1fr;
+  }
+}

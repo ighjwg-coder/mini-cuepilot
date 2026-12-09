@@ -109,7 +109,8 @@ const https =
     : undefined;
 const proto = https ? 'https' : 'http';
 // 설치판은 콘솔 창이 요청 로그로 넘치지 않도록 경고 이상만 출력
-const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir });
+const stagePlotDir = join(dataDir ? dirname(dataDir.configPath) : resolve('.'), 'stageplots');
+const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir, stagePlotDir });
 
 // 포트: 지정 포트 → 막혀 있으면(Windows 예약 포트 EACCES / 사용 중 EADDRINUSE) 다른 5자리 포트로 자동 변경
 let port: number;

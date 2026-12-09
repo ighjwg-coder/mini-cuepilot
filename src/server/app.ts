@@ -13,6 +13,7 @@ import { createAccessPolicy, type AccessPolicy } from './access';
 import { ConflictError, type ServiceRepo } from './repo';
 import { LOG_NAME, listRunLogs } from './runLog';
 import type { ShowRuntime } from './runtime';
+import { registerStagePlotRoutes, StagePlotStore } from './stagePlots';
 import { registerTallyRoutes } from './tallyFeed';
 import { attachWebSocket } from './ws';
 
@@ -33,6 +34,8 @@ export interface AppDeps {
   access?: AccessPolicy;
   /** 진행 기록(CSV) 폴더. 있으면 /api/logs 로 내려받기 제공 */
   logDir?: string;
+  /** 카메라 배치도 저장 폴더. 있으면 /api/stageplots 제공 */
+  stagePlotDir?: string;
 }
 
 class HttpError extends Error {
@@ -60,6 +63,7 @@ export async function buildApp({
   https,
   access = createAccessPolicy(process.env.CAMCUE_PIN),
   logDir,
+  stagePlotDir,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 5 * 1024 * 1024, ...(https ? { https } : {}) }) as unknown as FastifyInstance;
   const pinOf = (req: { headers: Record<string, string | string[] | undefined> }) => {
@@ -93,6 +97,7 @@ export async function buildApp({
   app.get('/api/atem', async () => runtime.snapshot().atem);
   // 탈리 램프 기기(M5StickC Plus 등)용: 카메라 한 대 상태만 가볍게
   registerTallyRoutes(app, runtime);
+  if (stagePlotDir) registerStagePlotRoutes(app, new StagePlotStore(stagePlotDir));
 
   /** 폰 접속용 LAN 주소. 포트는 요청 Host 헤더 기준(개발 모드 Vite 5173 / 운영 38080 모두 대응) */
   app.get('/api/info', async (req) => {
