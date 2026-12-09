@@ -179,7 +179,7 @@ class MainActivity : Activity() {
             }
         }.trim()
         val pad = Ui.dp(this, 16)
-        AlertDialog.Builder(this)
+        PgmMonitor.dialog(this)
             .setTitle("라이선스")
             .setView(ScrollView(this).apply {
                 addView(Ui.text(this@MainActivity, "${PgmMonitor.NDI_NOTICE}.\nNDI 버전: ${NdiNative.version()}\n\n$text", 12f, Ui.TEXT).apply {

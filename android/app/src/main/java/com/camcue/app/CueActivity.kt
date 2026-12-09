@@ -34,7 +34,8 @@ import android.widget.Toast
  *  - 진동 (웹 화면이 window.CamCueApp.vibrate 로 요청)
  *  - 서버가 꺼지거나 PC IP 가 바뀌면 자동으로 다시 찾아 재접속
  *  - 화면 방향 고정 (웹 화면 설정에서 선택), 뒤로 가기는 두 번 눌러야 닫힘
- *  - PGM 모니터 (NDI®): 오른쪽 아래 [PGM] 버튼으로 OBS 등의 NDI 영상을 위(가로면 왼쪽)에 띄움. 길게 누르면 소스 설정
+ *  - PGM 모니터 (NDI®): 큐 화면 위쪽 [PGM] 버튼(웹 화면이 window.CamCueApp 으로 부름)으로 OBS 등의 NDI 영상을
+ *    위(가로면 왼쪽)에 띄움. 이 기능이 없는 예전 캠큐 PC 에 붙으면 오른쪽 아래에 앱 자체 [PGM] 버튼(길게 누르면 소스 설정)
  */
 class CueActivity : Activity() {
     companion object {
@@ -81,6 +82,11 @@ class CueActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
 
+                // 새로 불러올 때마다 앱 자체 [PGM] 버튼을 다시 보이게 (새 웹 화면이면 pgmButtonShown() 으로 다시 숨김)
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    monitorButton?.visibility = View.VISIBLE
+                }
+
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) showOverlay("캠큐 서버에 연결할 수 없습니다\n다시 찾는 중…")
                 }
@@ -111,8 +117,8 @@ class CueActivity : Activity() {
                     gravity = Gravity.CENTER
                     alpha = 0.55f
                     background = Ui.box(this@CueActivity, 0xCC14181D.toInt(), 0xFF4B5563.toInt(), 1, 20)
-                    setOnClickListener { toggleMonitor() }
-                    setOnLongClickListener { ensureMonitor().showSettings(); true }
+                    setOnClickListener { setMonitor(!monitorOn()) }
+                    setOnLongClickListener { openPgmSettings(); true }
                 }
                 monitorButton = b
                 addView(b, FrameLayout.LayoutParams(Ui.dp(this@CueActivity, 56), Ui.dp(this@CueActivity, 40), Gravity.BOTTOM or Gravity.END).apply {
@@ -128,15 +134,21 @@ class CueActivity : Activity() {
     private fun ensureMonitor(): PgmMonitor = monitor ?: PgmMonitor(this).also {
         monitor = it
         it.setServer(host, port, proto, camera)
+        // 소스를 고르면 모니터를 켬 (꺼진 상태에서 설정부터 연 경우)
+        it.onSourceChosen = { if (!monitorOn()) setMonitor(true) }
     }
 
     private fun monitorOn() = NdiNative.available && prefs.getBoolean(PgmMonitor.PREF_ON, false)
 
-    private fun toggleMonitor() {
-        val on = !monitorOn()
+    private fun setMonitor(on: Boolean) {
+        if (!NdiNative.available) return
         prefs.edit().putBoolean(PgmMonitor.PREF_ON, on).apply()
         if (on) ensureMonitor().start() else monitor?.stop()
         layoutSplit()
+    }
+
+    private fun openPgmSettings() {
+        if (NdiNative.available) ensureMonitor().showSettings()
     }
 
     /** 세로: 위 영상(16:9) + 아래 큐 화면 · 가로: 왼쪽 영상 + 오른쪽 큐 화면 */
@@ -288,8 +300,34 @@ class CueActivity : Activity() {
         overlay.visibility = View.GONE
     }
 
-    /** 웹 화면(CueScreen)에서 window.CamCueApp 으로 부르는 기능 */
-    class Bridge(private val ctx: Activity) {
+    /** 웹 화면(CueScreen)에서 window.CamCueApp 으로 부르는 기능 (웹 쪽: web/src/lib/appBridge.ts) */
+    class Bridge(private val ctx: CueActivity) {
+        // ── PGM 모니터 (NDI®, v0.1.4 앱부터) ──
+        @JavascriptInterface
+        fun hasPgm(): Boolean = NdiNative.available
+
+        @JavascriptInterface
+        fun pgmOn(): Boolean = ctx.monitorOn()
+
+        /** 켜기/끄기, 바뀐 상태를 돌려줌 */
+        @JavascriptInterface
+        fun togglePgm(): Boolean {
+            val on = !ctx.monitorOn()
+            ctx.runOnUiThread { ctx.setMonitor(on) }
+            return on && NdiNative.available
+        }
+
+        @JavascriptInterface
+        fun pgmSettings() {
+            ctx.runOnUiThread { ctx.openPgmSettings() }
+        }
+
+        /** 웹 화면이 자기 [PGM] 버튼을 그렸으면 앱 자체 버튼은 숨김 (겹치지 않게) */
+        @JavascriptInterface
+        fun pgmButtonShown() {
+            ctx.runOnUiThread { ctx.monitorButton?.visibility = View.GONE }
+        }
+
         @JavascriptInterface
         fun vibrate(pattern: String) {
             val parts = pattern.split(',').mapNotNull { it.trim().toLongOrNull() }.filter { it in 0..5000 }

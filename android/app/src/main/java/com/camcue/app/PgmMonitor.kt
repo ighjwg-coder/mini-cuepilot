@@ -21,7 +21,6 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.TextView
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -29,7 +28,7 @@ import java.net.URL
 import java.net.URLDecoder
 
 /**
- * PGM 모니터: OBS 등에서 보내는 NDI® 영상(PGM)을 화면 위쪽에 띄우고, 테두리로 내 카메라 탈리를 보여 준다.
+ * PGM 모니터: OBS 등에서 보내는 NDI® 영상(PGM)을 띄우고, 테두리로 내 카메라 탈리를 보여 준다.
  *  - 탈리는 캠큐 서버의 /api/tally/stream?cam=N (기기용 탈리 통로)에서 받는다 → 스위처 종류와 무관
  *  - 기본은 저대역 프록시(약 640×360)로 받아 Wi-Fi 부담을 줄인다
  * NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
@@ -41,6 +40,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         private const val PREF_URL = "ndi_source_url"
         private const val PREF_IPS = "ndi_extra_ips"
         private const val PREF_LOW = "ndi_low_bandwidth"
+        private const val FIND_MS = 3000
         const val NDI_NOTICE = "NDI® is a registered trademark of Vizrt NDI AB"
         const val NDI_URL = "https://ndi.video"
 
@@ -49,6 +49,24 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NDI_URL)))
             } catch (_: Exception) {
                 // 브라우저가 없는 기기
+            }
+        }
+
+        /** 기기 테마와 상관없이 어두운 대화상자 (글자색을 밝게 쓰므로) */
+        fun dialog(ctx: Context): AlertDialog.Builder = AlertDialog.Builder(ctx, android.R.style.Theme_Material_Dialog_Alert)
+
+        /**
+         * 자동 찾기(mDNS)는 멀티캐스트를 받아야 하므로 그동안 Wi-Fi 멀티캐스트 잠금을 잡는다.
+         * (안드로이드 일부 버전은 잠금이 없으면 멀티캐스트 패킷을 버림)
+         */
+        fun <T> withMulticast(ctx: Context, block: () -> T): T {
+            val lock = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+                .createMulticastLock("camcue-ndi-find").apply { setReferenceCounted(false) }
+            return try {
+                lock.acquire()
+                block()
+            } finally {
+                if (lock.isHeld) lock.release()
             }
         }
     }
@@ -61,8 +79,13 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     private val status = Ui.text(activity, "", 12f, Ui.TEXT)
     private val message = Ui.text(activity, "", 15f, Ui.TEXT)
 
+    /** 소스를 고른 뒤 부를 함수 (모니터가 꺼져 있으면 켜기 등) */
+    var onSourceChosen: (() -> Unit)? = null
+
     @Volatile private var recv = 0L
-    private var running = false
+    @Volatile private var running = false
+    /** 연결 시도 번호: 늦게 끝난 이전 시도가 새 연결을 덮어쓰거나 남지 않게 */
+    private var attempt = 0
     private var surfaceReady = false
     private var videoW = 16
     private var videoH = 9
@@ -71,12 +94,12 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     private var multicast: WifiManager.MulticastLock? = null
 
     // 탈리 (캠큐 서버)
-    private var host = ""
-    private var port = 38080
-    private var proto = "http"
-    private var camera = 1
+    @Volatile private var host = ""
+    @Volatile private var port = 38080
+    @Volatile private var proto = "http"
+    @Volatile private var camera = 1
     @Volatile private var tallyConn: HttpURLConnection? = null
-    private var tallyThread: Thread? = null
+    @Volatile private var tallyThread: Thread? = null
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -128,7 +151,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
     }
 
     fun setServer(host: String, port: Int, proto: String, camera: Int) {
-        val changed = host != this.host || port != this.port || camera != this.camera
+        val changed = host != this.host || port != this.port || camera != this.camera || proto != this.proto
         this.host = host
         this.port = port
         this.proto = proto
@@ -158,18 +181,20 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
 
     // ── NDI 수신 ──
     private fun connect() {
+        val my = ++attempt
         val name = prefs.getString(PREF_NAME, "") ?: ""
         if (name.isEmpty()) {
-            showMessage("PGM 영상 소스를 고르세요\n(오른쪽 위 ⚙)")
+            autoPick(my)
             return
         }
-        val url = prefs.getString(PREF_URL, "")?.takeIf { it.isNotEmpty() }
+        val url = prefs.getString(PREF_URL, "")
         val low = prefs.getBoolean(PREF_LOW, true)
         showMessage("$name\n연결 중…")
         Thread {
-            val h = NdiNative.recvCreate(name, url, low)
+            val h = NdiNative.receive(name, url, low)
             main.post {
-                if (!running) {
+                // 그사이 꺼졌거나 다른 연결을 시작했으면 이 수신기는 버린다 (남겨 두면 계속 받음)
+                if (!running || my != attempt) {
                     if (h != 0L) Thread { NdiNative.recvDestroy(h) }.start()
                     return@post
                 }
@@ -179,12 +204,32 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                 }
                 recv = h
                 lastDrawn = 0
+                lastStatsAt = 0
                 if (surfaceReady) NdiNative.recvSetSurface(h, surface.holder.surface)
             }
         }.start()
     }
 
+    /** 처음 쓸 때: 소스가 하나뿐이면 그걸로 바로 연결 (보통 OBS PGM 하나) */
+    private fun autoPick(my: Int) {
+        showMessage("PGM 영상 소스 찾는 중…")
+        val ips = prefs.getString(PREF_IPS, "")
+        Thread {
+            val list = withMulticast(activity) { NdiNative.find(ips, FIND_MS) }
+            main.post {
+                if (!running || my != attempt) return@post
+                if (list.size == 1) {
+                    prefs.edit().putString(PREF_NAME, list[0].name).putString(PREF_URL, list[0].url).apply()
+                    connect()
+                } else {
+                    showMessage(if (list.isEmpty()) "NDI 소스를 찾지 못했습니다\n(오른쪽 위 ⚙ 에서 OBS PC IP 추가)" else "PGM 영상 소스를 고르세요\n(오른쪽 위 ⚙)")
+                }
+            }
+        }.start()
+    }
+
     private fun disconnect() {
+        attempt++
         val h = recv
         recv = 0L
         if (h != 0L) Thread { NdiNative.recvDestroy(h) }.start()
@@ -238,7 +283,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         if (host.isEmpty()) return
         val url = "$proto://$host:$port/api/tally/stream?cam=$camera"
         val t = Thread {
-            while (running && Thread.currentThread() == tallyThread) {
+            while (running && Thread.currentThread() === tallyThread) {
                 try {
                     val c = (URL(url).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 3000
@@ -246,7 +291,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                     }
                     tallyConn = c
                     BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8)).use { reader ->
-                        while (running) {
+                        while (running && Thread.currentThread() === tallyThread) {
                             val line = reader.readLine() ?: break
                             if (line.startsWith("data: ")) {
                                 val st = parse(line.substring(6))["st"] ?: "off"
@@ -260,6 +305,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
                     tallyConn?.disconnect()
                     tallyConn = null
                 }
+                // 끊긴 동안 옛 탈리를 남기지 않음
                 main.post { showTally("off") }
                 try {
                     Thread.sleep(2000)
@@ -276,7 +322,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         val t = tallyThread
         tallyThread = null
         val c = tallyConn
-        Thread { c?.disconnect() }.start()
+        if (c != null) Thread { c.disconnect() }.start()
         t?.interrupt()
         showTally("off")
     }
@@ -331,7 +377,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
         col.addView(found, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(ctx, 12) })
         val group = RadioGroup(ctx)
         col.addView(group)
-        val sources = mutableListOf<Pair<String, String>>()
+        val sources = mutableListOf<NdiNative.Source>()
 
         val ips = EditText(ctx).apply {
             hint = "OBS PC IP (예: 192.168.0.10, 쉼표로 여러 개)"
@@ -340,7 +386,7 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.MUTED)
         }
-        col.addView(Ui.text(ctx, "소스가 안 보이면 IP 직접 추가 (공유기가 자동 찾기를 막는 경우)", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(ctx, 14), 0, 0) })
+        col.addView(Ui.text(ctx, "소스가 안 보이면 IP 직접 추가 후 [다시 찾기] (공유기가 자동 찾기를 막는 경우)", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(ctx, 14), 0, 0) })
         col.addView(ips)
 
         val low = CheckBox(ctx).apply {
@@ -357,25 +403,26 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             setOnClickListener { openNdiSite(ctx) }
         })
 
+        var searchNo = 0
         fun search() {
-            found.text = "소스 찾는 중… (3초)"
+            val my = ++searchNo
+            found.text = "소스 찾는 중… (${FIND_MS / 1000}초)"
             group.removeAllViews()
             sources.clear()
-            val extra = ips.text.toString().trim()
+            val extra = ips.text.toString()
             Thread {
-                val f = NdiNative.findCreate(extra.ifEmpty { null })
-                val list = if (f != 0L) NdiNative.findSources(f, 3000).toList() else emptyList()
-                if (f != 0L) NdiNative.findDestroy(f)
+                val list = withMulticast(ctx) { NdiNative.find(extra, FIND_MS) }
                 main.post {
+                    if (my != searchNo) return@post // 그사이 [다시 찾기]를 또 누름 → 최신 결과만
                     val current = prefs.getString(PREF_NAME, "")
-                    list.map { it.substringBefore('\n') to it.substringAfter('\n', "") }.forEach { (name, url) ->
-                        sources += name to url
+                    list.forEachIndexed { i, src ->
+                        sources += src
                         group.addView(RadioButton(ctx).apply {
                             id = View.generateViewId()
-                            text = name
-                            tag = sources.size - 1
+                            text = src.name
+                            tag = i
                             setTextColor(Ui.TEXT)
-                            isChecked = name == current
+                            isChecked = src.name == current
                         })
                     }
                     found.text = if (list.isEmpty()) "소스를 찾지 못했습니다 — OBS NDI 출력 · 같은 Wi-Fi · IP 직접 추가를 확인하세요" else "소스 ${list.size}개 — 하나를 고르세요"
@@ -383,17 +430,18 @@ class PgmMonitor(private val activity: Activity) : FrameLayout(activity), Surfac
             }.start()
         }
 
-        AlertDialog.Builder(ctx)
+        dialog(ctx)
             .setView(ScrollView(ctx).apply { addView(col) })
             .setPositiveButton("연결") { _, _ ->
                 val checked = group.findViewById<RadioButton>(group.checkedRadioButtonId)
                 val e = prefs.edit().putString(PREF_IPS, ips.text.toString().trim()).putBoolean(PREF_LOW, low.isChecked)
                 if (checked != null) {
-                    val (name, url) = sources[checked.tag as Int]
-                    e.putString(PREF_NAME, name).putString(PREF_URL, url)
+                    val src = sources[checked.tag as Int]
+                    e.putString(PREF_NAME, src.name).putString(PREF_URL, src.url)
                 }
                 e.apply()
                 reconnect()
+                onSourceChosen?.invoke()
             }
             .setNeutralButton("다시 찾기", null)
             .setNegativeButton("닫기", null)
