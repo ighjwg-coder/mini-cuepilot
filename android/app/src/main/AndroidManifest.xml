@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- PGM 모니터(NDI®): 같은 Wi-Fi 의 NDI 소스 자동 찾기(mDNS) -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- 같은 Wi-Fi 의 CamCue 서버는 HTTP 로 접속 (사설망) -->
     <application

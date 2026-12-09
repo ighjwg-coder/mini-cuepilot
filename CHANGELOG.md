@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-09
+
+### 추가
+- **PGM 모니터 — NDI®** (안드로이드 앱) — OBS 등이 보내는 NDI 영상(PGM)을 큐 화면 위(가로면 왼쪽)에 띄우고, 테두리 색으로 내 카메라 탈리 표시
+  (송출 빨강 + ON AIR / PVW 초록, 캠큐 서버의 기기용 탈리 통로 사용). 소스 자동 찾기 + OBS PC IP 직접 추가, 저대역 프록시(기본)/원본 화질, 해상도·fps·끊긴 프레임 표시.
+  큐 화면 오른쪽 아래 [PGM] 버튼(길게 누르면 소스 설정). 오디오는 받지 않음.
+  NDI® is a registered trademark of Vizrt NDI AB — https://ndi.video
+- 배포: 안드로이드 앱 빌드 때 공식 NDI SDK for Android 를 받아 넣음(저장소에는 라이브러리 없음).
+  저장소 Secret `APK_ZIP_PASSWORD` 가 있으면 Release 에 안드로이드 앱을 비밀번호 걸린 zip 으로만 올림
+
 ## [0.1.2] - 2026-12-09
 
 ### 추가

@@ -13,3 +13,6 @@ live-state.json.tmp
 logs/
 stageplots/
 conti-rules.json
+
+# NDI SDK (빌드할 때 android/scripts/fetch-ndi-sdk.sh 로 받음, 저장소에 넣지 않음)
+android/ndi-sdk/

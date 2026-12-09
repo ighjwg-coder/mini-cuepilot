@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
@@ -32,6 +34,7 @@ import android.widget.Toast
  *  - 진동 (웹 화면이 window.CamCueApp.vibrate 로 요청)
  *  - 서버가 꺼지거나 PC IP 가 바뀌면 자동으로 다시 찾아 재접속
  *  - 화면 방향 고정 (웹 화면 설정에서 선택), 뒤로 가기는 두 번 눌러야 닫힘
+ *  - PGM 모니터 (NDI®): 오른쪽 아래 [PGM] 버튼으로 OBS 등의 NDI 영상을 위(가로면 왼쪽)에 띄움. 길게 누르면 소스 설정
  */
 class CueActivity : Activity() {
     companion object {
@@ -44,6 +47,10 @@ class CueActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var overlay: TextView
+    private lateinit var split: LinearLayout
+    private var monitor: PgmMonitor? = null
+    private var monitorButton: TextView? = null
+    private val prefs by lazy { getSharedPreferences("camcue", Context.MODE_PRIVATE) }
     private val main = Handler(Looper.getMainLooper())
     private var host = ""
     private var port = 38080
@@ -91,13 +98,72 @@ class CueActivity : Activity() {
             visibility = View.GONE
             setOnClickListener { reconnect() }
         }
+        split = LinearLayout(this)
+        split.addView(web)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(web, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            addView(split, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             // FrameLayout 자체의 overlay 속성과 이름이 겹치므로 명시
             addView(this@CueActivity.overlay, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            // PGM 모니터 버튼 (NDI 라이브러리가 들어 있는 APK 에서만)
+            if (NdiNative.available) {
+                val b = Ui.text(this@CueActivity, "PGM", 13f, Color.WHITE, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    alpha = 0.55f
+                    background = Ui.box(this@CueActivity, 0xCC14181D.toInt(), 0xFF4B5563.toInt(), 1, 20)
+                    setOnClickListener { toggleMonitor() }
+                    setOnLongClickListener { ensureMonitor().showSettings(); true }
+                }
+                monitorButton = b
+                addView(b, FrameLayout.LayoutParams(Ui.dp(this@CueActivity, 56), Ui.dp(this@CueActivity, 40), Gravity.BOTTOM or Gravity.END).apply {
+                    setMargins(0, 0, Ui.dp(this@CueActivity, 10), Ui.dp(this@CueActivity, 10))
+                })
+            }
         })
+        layoutSplit()
         web.loadUrl(url())
+    }
+
+    // ── PGM 모니터 (NDI®) ──
+    private fun ensureMonitor(): PgmMonitor = monitor ?: PgmMonitor(this).also {
+        monitor = it
+        it.setServer(host, port, proto, camera)
+    }
+
+    private fun monitorOn() = NdiNative.available && prefs.getBoolean(PgmMonitor.PREF_ON, false)
+
+    private fun toggleMonitor() {
+        val on = !monitorOn()
+        prefs.edit().putBoolean(PgmMonitor.PREF_ON, on).apply()
+        if (on) ensureMonitor().start() else monitor?.stop()
+        layoutSplit()
+    }
+
+    /** 세로: 위 영상(16:9) + 아래 큐 화면 · 가로: 왼쪽 영상 + 오른쪽 큐 화면 */
+    private fun layoutSplit() {
+        val on = monitorOn()
+        monitorButton?.alpha = if (on) 0.9f else 0.55f
+        val m = if (on) ensureMonitor() else monitor
+        split.removeAllViews()
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        split.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (on && m != null) {
+            if (landscape) {
+                split.addView(m, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.62f))
+                split.addView(web, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.38f))
+            } else {
+                val w = resources.displayMetrics.widthPixels
+                split.addView(m, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, w * 9 / 16))
+                split.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+        } else {
+            split.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        layoutSplit()
     }
 
     private fun url() = "$proto://$host:$port/cam/$camera"
@@ -121,6 +187,7 @@ class CueActivity : Activity() {
         immersive()
         web.onResume()
         main.postDelayed(healthLoop, HEALTH_MS)
+        if (monitorOn()) ensureMonitor().start()
     }
 
     override fun onPause() {
@@ -128,6 +195,7 @@ class CueActivity : Activity() {
         stopped = true
         main.removeCallbacks(healthLoop)
         web.onPause()
+        monitor?.stop()
     }
 
     override fun onDestroy() {
@@ -201,6 +269,7 @@ class CueActivity : Activity() {
                     failures = 0
                     hideOverlay()
                     web.loadUrl(url())
+                    monitor?.setServer(host, port, proto, camera)
                     main.postDelayed(healthLoop, HEALTH_MS)
                 } else {
                     showOverlay("캠큐 서버를 찾지 못했습니다\nPC 의 캠큐 실행·Wi-Fi 를 확인하세요\n\n5초 후 다시 찾습니다 (누르면 바로)")

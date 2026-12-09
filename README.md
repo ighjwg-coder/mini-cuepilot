@@ -411,6 +411,33 @@ CueScreen 하단에 `화면 유지 ON` / `화면 유지 ON(호환)` / `화면 �
 
 ---
 
+### 4-6. PGM 모니터 — NDI® (안드로이드 앱, 0.1.3~)
+
+> NDI® is a registered trademark of Vizrt NDI AB. NDI 소개·도구: **https://ndi.video** (NDI 도구는 https://ndi.video/tools/ 에서 받기)
+
+카메라맨 폰 앱에서 OBS 등이 보내는 **NDI® 영상(PGM)**을 화면 위(가로면 왼쪽)에 띄우고, **테두리 색으로 내 카메라 탈리**를 보여 줍니다
+(송출 = 빨강 + `● ON AIR`, PVW = 초록). 탈리는 캠큐 서버에서 받으므로 이케가미·ATEM·vMix·OBS·GPI 어느 방식이든 같습니다.
+
+**OBS 쪽 준비 (한 번)**
+1. OBS PC 에 **NDI Runtime** 과 **DistroAV**(OBS 용 NDI 플러그인) 설치
+2. OBS **도구 → DistroAV NDI 설정 → Main Output** 켜기 (이름 예: `PGM`)
+3. OBS PC 방화벽에서 NDI 허용 (5959~ TCP/UDP)
+
+**폰에서**
+| 동작 | 방법 |
+|---|---|
+| 켜기 / 끄기 | 큐 화면 오른쪽 아래 **[PGM]** 버튼 |
+| 소스 고르기 | [PGM] **길게 누르기** 또는 영상 오른쪽 위 ⚙ → 목록에서 선택 → 연결 |
+| 자동 찾기가 안 될 때 | 같은 설정 화면에서 **OBS PC IP 직접 추가** (공유기 "AP 격리 / 게스트 네트워크" 이면 자동 찾기가 막힘) |
+| 화질 | 기본 **저대역 프록시(약 640×360)** — 폰 여러 대가 Wi-Fi 로 받기 좋음. 끄면 원본 화질 |
+| 상태 | 영상 왼쪽 아래 해상도 · fps · 끊긴 프레임 수 |
+
+- 폰과 OBS PC 는 **같은 공유기(같은 대역)** 여야 합니다. 원본 화질(1080p)은 폰 한 대당 100Mbps 이상이라 Wi-Fi 에서는 프록시를 권장합니다.
+- 소리는 받지 않습니다 (화면 확인용).
+- 앱에는 **NDI SDK for Android** 가 들어 있습니다. 빌드할 때 공식 다운로드에서 받아 넣으며(`android/scripts/fetch-ndi-sdk.sh`), 저장소에는 NDI 라이브러리를 올리지 않습니다.
+  NDI 라이선스 파일은 앱 첫 화면 **[오픈소스·NDI 라이선스]** 에서 볼 수 있습니다.
+- Release 에 올리는 안드로이드 앱은, 저장소 Secret `APK_ZIP_PASSWORD` 가 설정되어 있으면 **비밀번호 걸린 zip**(`CamCue-Android-vX.apk.zip`)으로만 올라갑니다.
+
 ## 5. 참고
 
 ### 콘티 초안 (0.1.2~, 규칙 기반 · AI·인터넷 불필요)
