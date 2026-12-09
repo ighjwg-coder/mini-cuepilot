@@ -2,6 +2,8 @@ import type { ServiceInput } from '@shared/schema';
 import type { Service, ServiceSummary } from '@shared/types';
 import type { DeviceSettings, DevicesSnapshot, SerialLogEntry } from '@shared/devices';
 import type { ShowCommand, ShowSnapshot } from '@shared/protocol';
+import type { ContiRules } from '@shared/conti';
+import type { StagePlot, StagePlotInput, StagePlotSummary } from '@shared/stagePlot';
 import { askPin, getPin, setPin } from './pin';
 
 /** 서버 오류 (status 409 = 다른 곳에서 먼저 저장 등) */
@@ -70,6 +72,16 @@ export const api = {
   testTake: (camera: number) => request<DevicesSnapshot>('POST', '/api/devices/test-take', { camera }),
   pulseGpi: (channel: number) => request<DevicesSnapshot>('POST', '/api/devices/gpi/pulse', { channel }),
   mockGpiInput: (channel: number, on: boolean) => request<DevicesSnapshot>('POST', '/api/devices/gpi/mock-input', { channel, on }),
+  // 카메라 배치도
+  listStagePlots: () => request<StagePlotSummary[]>('GET', '/api/stageplots'),
+  getStagePlot: (id: string) => request<StagePlot>('GET', `/api/stageplots/${id}`),
+  createStagePlot: (input: StagePlotInput) => request<StagePlot>('POST', '/api/stageplots', input),
+  saveStagePlot: (id: string, input: StagePlotInput) => request<StagePlot>('PUT', `/api/stageplots/${id}`, input),
+  deleteStagePlot: (id: string) => request<void>('DELETE', `/api/stageplots/${id}`),
+  // 콘티 초안
+  contiRules: () => request<ContiRules>('GET', '/api/conti/rules'),
+  defaultContiRules: () => request<ContiRules>('GET', '/api/conti/rules/default'),
+  saveContiRules: (rules: ContiRules) => request<ContiRules>('PUT', '/api/conti/rules', rules),
 };
 
 /**
