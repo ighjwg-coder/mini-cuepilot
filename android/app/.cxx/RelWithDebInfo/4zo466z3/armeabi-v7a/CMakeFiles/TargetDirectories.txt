@@ -1,3 +1,0 @@
-/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a/CMakeFiles/camcuendi.dir
-/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a/CMakeFiles/edit_cache.dir
-/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a/CMakeFiles/rebuild_cache.dir

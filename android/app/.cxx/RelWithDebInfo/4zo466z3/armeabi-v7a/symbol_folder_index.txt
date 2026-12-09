@@ -1,1 +1,0 @@
-/home/user/mini-cuepilot/android/app/build/intermediates/cxx/RelWithDebInfo/4zo466z3/obj/armeabi-v7a
