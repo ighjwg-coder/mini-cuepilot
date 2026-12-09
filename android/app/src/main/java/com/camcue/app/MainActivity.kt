@@ -148,11 +148,46 @@ class MainActivity : Activity() {
             ),
             lp(top = 24),
         )
+        // NDI® 사용 조건: 앱 정보에 상표 표기 · ndi.video 링크 · NDI 라이선스 파일
+        if (NdiNative.available) {
+            col.addView(Ui.text(this, "PGM 모니터: ${PgmMonitor.NDI_NOTICE}", 12f, Ui.MUTED), lp(top = 20))
+            val links = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            links.addView(Ui.text(this, "ndi.video ↗", 13f, Ui.ACCENT, bold = true).apply {
+                setPadding(0, Ui.dp(this@MainActivity, 6), Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 6))
+                setOnClickListener { PgmMonitor.openNdiSite(this@MainActivity) }
+            })
+            links.addView(Ui.text(this, "오픈소스·NDI 라이선스", 13f, Ui.ACCENT, bold = true).apply {
+                setPadding(0, Ui.dp(this@MainActivity, 6), 0, Ui.dp(this@MainActivity, 6))
+                setOnClickListener { showLicenses() }
+            })
+            col.addView(links)
+        }
         renderCameras()
         return ScrollView(this).apply {
             setBackgroundColor(Ui.BG)
             addView(col)
         }
+    }
+
+    /** NDI SDK 에 들어 있는 라이선스 파일 (NDI 배포 조건: 바이너리와 함께 제공) */
+    private fun showLicenses() {
+        val text = listOf("libndi_licenses.txt", "bonjour.txt").joinToString("\n\n") { name ->
+            try {
+                assets.open(name).bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                ""
+            }
+        }.trim()
+        val pad = Ui.dp(this, 16)
+        AlertDialog.Builder(this)
+            .setTitle("라이선스")
+            .setView(ScrollView(this).apply {
+                addView(Ui.text(this@MainActivity, "${PgmMonitor.NDI_NOTICE}.\nNDI 버전: ${NdiNative.version()}\n\n$text", 12f, Ui.TEXT).apply {
+                    setPadding(pad, pad, pad, pad)
+                })
+            })
+            .setPositiveButton("닫기", null)
+            .show()
     }
 
     private fun section(title: String) = Ui.text(this, title, 18f, bold = true).apply {

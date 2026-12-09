@@ -1,0 +1,40 @@
+{
+  "buildFiles": [
+    "/home/user/mini-cuepilot/android/app/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "camcuendi::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "armeabi-v7a",
+      "artifactName": "camcuendi",
+      "output": "/home/user/mini-cuepilot/android/app/build/intermediates/cxx/RelWithDebInfo/4zo466z3/obj/armeabi-v7a/libcamcuendi.so",
+      "runtimeFiles": [
+        "/home/user/mini-cuepilot/android/ndi-sdk/lib/armeabi-v7a/libndi.so"
+      ]
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

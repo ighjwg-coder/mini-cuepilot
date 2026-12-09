@@ -1,0 +1,29 @@
+{
+  "buildFiles": [
+    "/home/user/mini-cuepilot/android/app/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "camcuendi::@6890427a1f51a3e7e1df": {
+      "artifactName": "camcuendi",
+      "abi": "arm64-v8a",
+      "output": "/home/user/mini-cuepilot/android/app/build/intermediates/cxx/RelWithDebInfo/4zo466z3/obj/arm64-v8a/libcamcuendi.so",
+      "runtimeFiles": [
+        "/home/user/mini-cuepilot/android/ndi-sdk/lib/arm64-v8a/libndi.so"
+      ]
+    }
+  }
+}

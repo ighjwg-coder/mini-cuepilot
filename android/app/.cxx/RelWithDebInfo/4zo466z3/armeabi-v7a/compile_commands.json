@@ -1,0 +1,7 @@
+[
+{
+  "directory": "/home/user/mini-cuepilot/android/app/.cxx/RelWithDebInfo/4zo466z3/armeabi-v7a",
+  "command": "/tmp/claude-0/s/451774555285/scratchpad/android-sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=armv7-none-linux-androideabi24 --sysroot=/tmp/claude-0/s/451774555285/scratchpad/android-sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dcamcuendi_EXPORTS -I/home/user/mini-cuepilot/android/ndi-sdk/include -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -march=armv7-a -mthumb -Wformat -Werror=format-security   -O2 -g -DNDEBUG -fPIC -Wall -Wextra -Werror -std=gnu++17 -o CMakeFiles/camcuendi.dir/ndi_jni.cpp.o -c /home/user/mini-cuepilot/android/app/src/main/cpp/ndi_jni.cpp",
+  "file": "/home/user/mini-cuepilot/android/app/src/main/cpp/ndi_jni.cpp"
+}
+]

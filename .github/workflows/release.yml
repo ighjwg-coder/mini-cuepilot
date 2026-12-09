@@ -38,10 +38,14 @@ jobs:
         with:
           gradle-version: 8.11.1
 
+      # PGM 모니터(NDI®): 공식 NDI SDK for Android 를 빌드할 때만 받아 넣음 (저장소에는 라이브러리를 올리지 않음)
+      - name: NDI SDK 받기
+        run: bash android/scripts/fetch-ndi-sdk.sh
+
       - name: APK 빌드
         run: |
           v=$(node -p "require('./package.json').version")
-          gradle -p android assembleRelease -PappVersion=$v --no-daemon --stacktrace
+          gradle -p android assembleRelease -PappVersion=$v -PrequireNdi=true --no-daemon --stacktrace
           mkdir -p apk
           cp android/app/build/outputs/apk/release/app-release.apk "apk/CamCue-Android-v$v.apk"
           ls -la apk
@@ -223,11 +227,34 @@ jobs:
           & $iscc /Q "/DAppVersion=${{ steps.ver.outputs.version }}" installer\CamCue.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      # 안드로이드 앱(NDI® 포함)은 저장소 Secret APK_ZIP_PASSWORD 가 있으면 비밀번호 걸린 zip 으로만 Release 에 올린다
+      - name: 안드로이드 앱 첨부 형식
+        id: apk
+        env:
+          APK_ZIP_PASSWORD: ${{ secrets.APK_ZIP_PASSWORD }}
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $apk = Get-ChildItem apk\*.apk | Select-Object -First 1
+          if ($env:APK_ZIP_PASSWORD) {
+            New-Item -ItemType Directory -Force apkzip | Out-Null
+            & 7z a -tzip -mem=AES256 "-p$env:APK_ZIP_PASSWORD" "apkzip\CamCue-Android-v$v.apk.zip" $apk.FullName | Out-Null
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            "asset=apkzip/*.zip" >> $env:GITHUB_OUTPUT
+            "locked=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "asset=apk/*.apk" >> $env:GITHUB_OUTPUT
+            "locked=false" >> $env:GITHUB_OUTPUT
+          }
+
       - name: 릴리스 노트
         run: |
           $v = '${{ steps.ver.outputs.version }}'
           $notes = npx tsx scripts/changelog.ts notes $v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $apkRow = "| ``CamCue-Android-v$v.apk`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
+          if ('${{ steps.apk.outputs.locked }}' -eq 'true') {
+            $apkRow = "| ``CamCue-Android-v$v.apk.zip`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **비밀번호 걸린 압축** (반디집·7-Zip 으로 풀기, 비밀번호는 관리자에게). 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
+          }
           $fw = ''
           if (Test-Path "release\CamCue-Tally-M5StickCPlus-v$v.bin") {
             $fw = "| ``CamCue-Tally-M5StickCPlus-v$v.bin`` | 탈리 램프 펌웨어 (M5StickC Plus) — 크롬에서 esptool-js 로 주소 0x0 에 쓰기 (firmware 폴더 README 참고) |"
@@ -239,12 +266,13 @@ jobs:
           |---|---|
           | ``CamCue-Setup-v$v-win-x64.exe`` | **설치판 (권장)** — 시작 메뉴·바탕화면 바로가기, 방화벽 자동 허용 |
           | ``CamCue-portable-v$v-win-x64.zip`` | 포터블 — 압축 풀고 ``CamCue.cmd`` 실행 (관리자 권한 불필요) |
-          | ``CamCue-Android-v$v.apk`` | 카메라맨 폰 앱 (안드로이드 7 이상) — 캠큐 PC 홈 화면의 QR 로도 설치 가능 |
+          $apkRow
           $fw
 
           - Windows 10/11 64bit. Node.js 설치 불필요 (내장)
           - 처음 실행 시 "Windows의 PC 보호" 창 → **추가 정보 → 실행** (코드 서명 미적용)
           - 큐시트·설정은 ``%LOCALAPPDATA%\CamCue`` 에 보관되어 업데이트해도 유지됩니다
+          - 안드로이드 앱의 PGM 모니터는 NDI® 를 사용합니다. NDI® is a registered trademark of Vizrt NDI AB — https://ndi.video
 
           ## 변경 사항
 
@@ -275,4 +303,4 @@ jobs:
             release/*.zip
             release/*.exe
             release/*.bin
-            apk/*.apk
+            ${{ steps.apk.outputs.asset }}

@@ -6,6 +6,10 @@ plugins {
 }
 
 val appVersion = (findProperty("appVersion") as String?) ?: "0.0.0"
+// NDI® SDK: android/scripts/fetch-ndi-sdk.sh 로 받은 경우에만 PGM 모니터를 넣어 빌드 (없으면 기존 앱 그대로)
+val ndiSdk = rootProject.file("ndi-sdk")
+val hasNdi = ndiSdk.resolve("include/Processing.NDI.Lib.h").exists()
+if (findProperty("requireNdi") == "true" && !hasNdi) throw GradleException("NDI SDK 가 없습니다: android/scripts/fetch-ndi-sdk.sh 를 먼저 실행하세요")
 val versionParts = appVersion.split(".").map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)
 
 android {
@@ -19,6 +23,17 @@ android {
         // 0.0.4 → 4, 0.1.2 → 102, 1.0.0 → 10000
         versionCode = maxOf(1, versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2])
         versionName = appVersion
+        if (hasNdi) {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            externalNativeBuild { cmake { arguments += "-DNDI_SDK_DIR=${ndiSdk.absolutePath}" } }
+        }
+    }
+
+    if (hasNdi) {
+        externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+        sourceSets["main"].jniLibs.srcDir(ndiSdk.resolve("lib"))
+        // NDI 배포 조건: libndi_licenses.txt 를 바이너리와 함께 제공 (앱의 라이선스 화면에서 보여 줌)
+        sourceSets["main"].assets.srcDir(ndiSdk.resolve("licenses"))
     }
 
     signingConfigs {
