@@ -3,14 +3,19 @@
 //  - 다른 PC 브라우저(http://IP): 듣기만 (브라우저가 마이크를 막음)
 //  - 안드로이드 앱의 "방송실" 화면: 앱의 네이티브 오디오(블루투스 이어폰)로
 import { useEffect } from 'react';
+import { AppUpdateBar, useReloadOnServerUpdate } from '../components/AppUpdate';
 import { IntercomAppPanel, IntercomPcPanel } from '../components/Intercom';
 import { TopBar } from '../components/TopBar';
 import { canIntercom } from '../lib/appBridge';
+import { isStandby } from '@shared/engine';
 import { useShow } from '../lib/useShow';
 
 export function IntercomPage() {
   const show = useShow('viewer');
   const inApp = canIntercom();
+  // 행사 진행 중에는 새로고침·앱 업데이트 알림을 미룸 (인터컴이 끊기지 않게)
+  const idle = !show.snapshot || isStandby(show.snapshot.state);
+  useReloadOnServerUpdate(show.server, idle);
   useEffect(() => {
     document.title = '인터컴 · CamCue';
   }, []);
@@ -20,6 +25,7 @@ export function IntercomPage() {
       <div className="ic-page app">
         {!show.connected && <div className="ic-warn">캠큐 서버 연결 끊김 — 다시 연결하는 중…</div>}
         <IntercomAppPanel status={show.intercom} />
+        <AppUpdateBar server={show.server} idle={idle} />
       </div>
     );
   }

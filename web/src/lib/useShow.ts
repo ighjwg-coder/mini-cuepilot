@@ -19,6 +19,8 @@ export interface ShowConnection {
   access: { canControl: boolean; reason: string | null } | null;
   /** 인터컴 참여자·말하는 사람 (서버가 인터컴을 지원할 때) */
   intercom: IntercomStatus | null;
+  /** 캠큐 PC 버전·앱 설치 파일 유무 (v0.1.7 서버부터 접속 직후 알려 줌. 예전 서버면 null) */
+  server: { version: string; apk: boolean } | null;
 }
 
 /** 서버 응답 확인 주기 */
@@ -35,6 +37,7 @@ export function useShow(role: ClientRole, camera?: number, reconnectKey = 0): Sh
   const [lastError, setLastError] = useState<string | null>(null);
   const [access, setAccess] = useState<ShowConnection['access']>(null);
   const [intercom, setIntercom] = useState<IntercomStatus | null>(null);
+  const [server, setServer] = useState<ShowConnection['server']>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const offsetRef = useRef({ offset: 0, rtt: Infinity });
 
@@ -120,6 +123,9 @@ export function useShow(role: ClientRole, camera?: number, reconnectKey = 0): Sh
           case 'access':
             setAccess({ canControl: msg.canControl, reason: msg.reason });
             break;
+          case 'server':
+            setServer((prev) => (prev && prev.version === msg.version && prev.apk === msg.apk ? prev : { version: msg.version, apk: msg.apk }));
+            break;
           case 'intercom': {
             const { type: _t, ...status } = msg;
             setIntercom(status);
@@ -170,7 +176,7 @@ export function useShow(role: ClientRole, camera?: number, reconnectKey = 0): Sh
     return true;
   }, []);
 
-  return { connected, service, snapshot, clients, serverNow, command, lastError, access, intercom };
+  return { connected, service, snapshot, clients, serverNow, command, lastError, access, intercom, server };
 }
 
 /** 주기적으로 리렌더링해 카운트다운 갱신 */

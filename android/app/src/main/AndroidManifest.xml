@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 앱 자체 업데이트: 캠큐 PC 에서 받은 새 APK 설치 (안드로이드 12+ 는 자기 업데이트를 확인 창 없이 할 수 있음) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- 같은 Wi-Fi 의 CamCue 서버는 HTTP 로 접속 (사설망) -->
     <application
@@ -47,5 +50,17 @@
             android:name=".IntercomService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- 앱 자체 업데이트: 설치 결과 · 새 버전으로 바뀐 뒤 "업데이트 완료" 알림 -->
+        <receiver
+            android:name=".AppUpdater$StatusReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".AppUpdater$ReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -20,6 +20,8 @@ import { ServiceRepo } from './repo';
 import { ShowRuntime } from './runtime';
 import { sampleServiceInput } from './sampleService';
 import { SimulatedTimecodeSource } from './timecode';
+import { GITHUB_API, UPDATE_REPO, Updater, detectInstall, updateCheckEnabled } from './updater';
+import { isStandby } from '../shared/engine';
 
 // 설치판: 런처가 CAMCUE_DATA_DIR 지정 → 설정·DB 를 사용자 데이터 폴더에 보관
 // 개발/소스 실행: 현재 폴더의 .env + prisma/dev.db
@@ -114,7 +116,23 @@ const stagePlotDir = join(dataDir ? dirname(dataDir.configPath) : resolve('.'), 
 const contiRulesPath = join(dataDir ? dirname(dataDir.configPath) : resolve('.'), 'conti-rules.json');
 // 인터컴 (Wi-Fi 파티라인): 앱은 UDP(HTTP 와 같은 포트 번호), 방송실 PC 화면은 /ws/intercom
 const intercom = new IntercomHub();
-const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir, stagePlotDir, contiRulesPath, intercom });
+// 자동 업데이트: 설치 폴더(CamCue.cmd 가 있는 곳) = app\dist\server\index.mjs 의 세 단계 위
+const install = detectInstall(fileURLToPath(new URL('../../../', import.meta.url)));
+const updater = new Updater({
+  current: APP_VERSION,
+  // 시험용: 이 버전인 것처럼 새 버전을 찾음 (설치·결과 판단은 실제 버전 기준)
+  compareAs: process.env.CAMCUE_UPDATE_FAKE_VERSION,
+  mode: install.mode,
+  installRoot: install.root,
+  dataDir: dataDir ? dirname(dataDir.configPath) : null,
+  enabled: updateCheckEnabled(process.env.CAMCUE_UPDATE_CHECK, install.mode),
+  repo: process.env.CAMCUE_UPDATE_REPO?.trim() || UPDATE_REPO,
+  apiBase: process.env.CAMCUE_UPDATE_API?.trim() || GITHUB_API,
+  busy: () => (isStandby(runtime.snapshot().state) ? null : '행사 진행 중에는 업데이트할 수 없습니다 — 끝나고 디렉터 화면에서 RESET 한 뒤 하세요'),
+  onStopRequested: () => void shutdown(),
+  log: (m) => console.warn(`  [업데이트] ${m}`),
+});
+const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir, stagePlotDir, contiRulesPath, intercom, updater });
 
 // 포트: 지정 포트 → 막혀 있으면(Windows 예약 포트 EACCES / 사용 중 EADDRINUSE) 다른 5자리 포트로 자동 변경
 let port: number;
@@ -168,6 +186,8 @@ try {
 
 // 장비 연결은 백그라운드에서. 실패해도 앱은 계속 동작하고 상태만 표시한다.
 await devices.start();
+// 지난 업데이트 결과 + 새 버전 확인 시작 (인터넷이 없으면 조용히 실패)
+updater.start();
 const sw = atem.status();
 
 const lanUrls = Object.values(networkInterfaces())
@@ -192,7 +212,16 @@ console.log(`
    }
    다른 기기 제어  : ${process.env.CAMCUE_PIN?.trim() ? 'PIN 필요 (config.env CAMCUE_PIN)' : '이 PC 에서만 (다른 기기는 config.env 에 CAMCUE_PIN 지정)'}
    폰 앱 자동 검색 : ${discovery ? `켜짐 (UDP ${discovery.port})` : '꺼짐 — 앱에서 IP 직접 입력'}
-   인터컴          : ${intercomPort !== null ? `UDP ${intercomPort} · 방송실 화면 ${webUrl}/intercom` : '폰 앱 불가 (UDP 실패) — 방송실 PC 화면만'}${existsSync(apkPath) ? `\n   폰 앱 설치      : ${lanUrls[0] ?? webUrl}/app` : ''}${
+   인터컴          : ${intercomPort !== null ? `UDP ${intercomPort} · 방송실 화면 ${webUrl}/intercom` : '폰 앱 불가 (UDP 실패) — 방송실 PC 화면만'}${existsSync(apkPath) ? `\n   폰 앱 설치      : ${lanUrls[0] ?? webUrl}/app` : ''}
+   업데이트 확인   : ${
+     !updater.enabled
+       ? install.mode === 'dev'
+         ? '안 함 (소스 실행)'
+         : '끔 (CAMCUE_UPDATE_CHECK=0)'
+       : install.mode === 'installed'
+         ? '켜짐 — 새 버전이 나오면 화면에 [업데이트] 버튼'
+         : '켜짐 — 새 버전 알림만 (포터블)'
+   }${updater.result ? `\n   ${updater.result.ok ? '업데이트 완료  ' : '업데이트 실패  '} : ${updater.result.message}` : ''}${
      dataDir
        ? `\n   설정 파일       : ${dataDir.configPath}\n   데이터          : ${dataDir.dbPath}${
            backupPath ? `\n   자동 백업       : ${dirname(backupPath)} (최근 14개)` : ''
@@ -225,7 +254,13 @@ function openBrowser(url: string) {
   }
 }
 
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  // 정리가 멈춰도 끝나도록 (업데이트 중이면 설치 프로그램이 기다리고 있음). 코드 0 → 런처(CamCue.cmd)도 재시작하지 않고 끝남
+  setTimeout(() => process.exit(0), 8000).unref();
+  updater.stop();
   stopKeepAwake();
   runtime.stop();
   await devices.stop().catch(() => {});

@@ -389,6 +389,22 @@ class CueActivity : Activity() {
             .toString()
     }
 
+    /** 앱 업데이트 시작 (JS 스레드에서 불림 → 화면 작업은 UI 스레드에서) */
+    fun appUpdateStart(version: String): String {
+        val url = "$proto://$host:$port/app"
+        var result = AppUpdater.stateJson()
+        val done = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread {
+            try {
+                result = AppUpdater.start(this, url, version)
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        return result
+    }
+
     /** 웹 화면(CueScreen)에서 window.CamCueApp 으로 부르는 기능 (웹 쪽: web/src/lib/appBridge.ts) */
     class Bridge(private val ctx: CueActivity) {
         // ── PGM 모니터 (NDI®, v0.1.4 앱부터) ──
@@ -466,6 +482,17 @@ class CueActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfigCompat.versionName(ctx)
+
+        // ── 앱 자체 업데이트 (v0.1.7 앱부터) — 캠큐 PC 의 /app 에서 받아 설치 ──
+        @JavascriptInterface
+        fun hasAppUpdate(): Boolean = true
+
+        /** version = 캠큐 PC 가 알려 준 서버 버전 (APK 도 같은 버전). 받는 주소는 앱이 접속한 서버로 고정 */
+        @JavascriptInterface
+        fun appUpdateStart(version: String): String = ctx.appUpdateStart(version)
+
+        @JavascriptInterface
+        fun appUpdateState(): String = AppUpdater.stateJson()
 
         /** auto / portrait / landscape — 카메라에 비스듬히 달아도 화면이 돌아가지 않게 */
         @JavascriptInterface

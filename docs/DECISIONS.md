@@ -158,6 +158,30 @@
 - GitHub Actions CI(`.github/workflows/ci.yml`): `npm ci → typecheck → test → build` + 안드로이드 앱 JVM 단위 시험(`android-unit`, 0.1.6~).
 - Node 20.12+ 요구 (`process.loadEnvFile`).
 
+## 16. 자동 업데이트 (0.1.7~)
+
+| 항목 | 결정 | 이유 |
+|---|---|---|
+| 확인 위치 | GitHub Releases API (`/repos/ighjwg-coder/mini-cuepilot/releases`, 비인증). 프리릴리스 포함, 초안 제외, `CamCue-Setup-vX.Y.Z-win-x64.exe` 가 올라온(`state=uploaded`) 릴리스만 | 모든 릴리스가 프리릴리스라 `/latest` 는 못 씀. 비인증 한도(시간당 60회)는 6시간 주기면 충분 |
+| 무결성 | 릴리스 자산의 `digest`(sha256) 와 받은 파일 대조, 크기도 대조. digest 가 없으면 설치 안 함 | 코드 서명이 없는 배포본이라 최소한 전송 중 손상·바꿔치기를 막음 (GitHub 계정이 털리면 막지 못함 — 한계) |
+| 설치 실행 | 서버(일반 권한)가 설치 파일을 detached 로 실행 → Inno Setup 로더가 관리자 권한으로 다시 실행(UAC) | 서버를 관리자로 돌리지 않음. UAC "아니요" = 종료 코드 2 → 안내 후 계속 실행 |
+| 서버 종료 순서 | 설치 프로그램 `PrepareToInstall` 이 `{app}\update-stop` 에 PID 를 쓰고 → 서버가 0.5초마다 보고 정상 종료 → 최대 약 15초 기다린 뒤 남아 있으면 `taskkill` | 파일 잠금(node.exe) 없이 교체. Restart Manager 에 맡기면 콘솔 창 닫기 등 동작이 불확실 |
+| 다시 실행 | `DeinitializeSetup` 에서 `ExecAsOriginalUser(CamCue.cmd --after-update)` (성공·실패 모두) | 관리자 권한이 아닌 원래 사용자로 실행 (데이터가 `%LOCALAPPDATA%`). 실패해도 캠큐가 꺼진 채로 남지 않게 |
+| 결과 확인 | 실행 전 `updates\pending.json {from,to,pid,startedAt,log}` → 다시 켜진 서버가 실제 버전과 `to` 비교. 24시간 지난 기록은 무시 | 설치 프로그램 종료 코드를 서버가 받을 수 없음 (서버가 먼저 꺼짐) |
+| 잠금 | 큐가 대기(standby)가 아니면 설치 시작 거부(409), 받는 사이 시작되면 설치 안 함 | 행사 중 서버가 꺼지는 사고 방지 |
+| 권한 | 설치 시작은 루프백 접속 + Origin = Host 일 때만 | 같은 Wi-Fi 의 다른 기기·다른 웹사이트가 업데이트를 일으키지 못하게 |
+| 폰 앱 | 캠큐 PC 의 `/app`(설치판에 함께 든 같은 버전 APK)에서 받아 `PackageInstaller` 세션 설치. 안드로이드 12+ 는 `USER_ACTION_NOT_REQUIRED` 요청 | 인터넷 없이 Wi-Fi 만으로. 서명이 같은(저장소의 공개 키) 자기 업데이트라 조건이 맞으면 확인 창 없음. 버전 코드가 안내된 버전과 같은지 확인 |
+| 폰 화면 | 접속 직후 서버가 `{type:'server', version, apk}` 를 보냄 → 웹 화면 버전과 다르면 한 번 새로고침 (행사 진행 중·내 카메라 송출 중이면 미룸) | 캠큐 PC 만 업데이트되고 폰은 옛 화면으로 남는 것 방지 |
+
+**바꾸면 안 되는 약속** (옛 버전 서버 ↔ 새 설치 프로그램이 만나므로 버전이 바뀌어도 유지):
+설치 프로그램 인자 `/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR= /LOG= /CAMCUEPID=`,
+종료 요청 파일 `{app}\update-stop` (내용 = 서버 PID), 다시 실행 인자 `CamCue.cmd --after-update`,
+`%LOCALAPPDATA%\CamCue\updates\pending.json` 형식, 설치 파일 이름 `CamCue-Setup-vX.Y.Z-win-x64.exe`,
+앱 브리지 `hasAppUpdate()` · `appUpdateStart(version)` · `appUpdateState()`.
+
+**확인하지 못한 것**: 실제 PC 에서 UAC 창이 바로 뜨는지·작업 표시줄에서 깜빡이는지 (CI 러너는 권한 확인 창이 뜨지 않는 환경),
+실제 폰에서 확인 창 없이 설치되는지·"이 출처 허용"이 필요한지 (기기·제조사별 차이 가능), 회사 프록시 환경.
+
 ## 15. 인터컴 (0.1.6~)
 
 | 항목 | 결정 | 이유 |

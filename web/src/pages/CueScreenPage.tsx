@@ -4,7 +4,7 @@
 // 단순 탈리(설정 또는 /cam/N?view=tally): 화면 전체가 탈리 램프 — 송출 중 빨강 / PVW 초록 / 그 외 어둡게.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { cameraView, cueDurationMs, cueElapsedMs, currentAct, upcoming, type UpcomingCue } from '@shared/engine';
+import { cameraView, cueDurationMs, cueElapsedMs, currentAct, isStandby, upcoming, type UpcomingCue } from '@shared/engine';
 import { parseNote } from '@shared/note';
 import { isRealTally } from '@shared/protocol';
 import { MAX_CAMERA, MIN_CAMERA, type Cue, type Service } from '@shared/types';
@@ -14,6 +14,7 @@ import { useShow, useTicker } from '../lib/useShow';
 import { useWakeLock } from '../lib/useWakeLock';
 import { canPgm, canSetOrientation, inApp, notifyPgmButton, openPgmSettings, pgmOn, setOrientation, togglePgm, vibrate } from '../lib/appBridge';
 import { loadCueSettings, saveCueSettings, type CueSettings } from '../lib/cueSettings';
+import { AppUpdateBar, useReloadOnServerUpdate } from '../components/AppUpdate';
 import { CueIntercomBar, loadPttMode, savePttMode, useAppIntercom, type PttMode } from '../components/Intercom';
 import './cuescreen.css';
 
@@ -53,7 +54,7 @@ export function CueScreenPage() {
 type Phase = 'onair' | 'next' | 'standby' | 'idle' | 'offline';
 
 function CueScreen({ camera }: { camera: number }) {
-  const { connected, service, snapshot, serverNow, clients, intercom } = useShow('cam', camera);
+  const { connected, service, snapshot, serverNow, clients, intercom, server } = useShow('cam', camera);
   const wake = useWakeLock();
   // 앱에서는 화면 유지·전체 화면을 앱이 처리 → 바로 시작
   const [started, setStarted] = useState(inApp);
@@ -120,6 +121,8 @@ function CueScreen({ camera }: { camera: number }) {
 
   const now = serverNow();
   const state = snapshot?.state;
+  /** 큐 진행 전(대기) */
+  const standby = !state || isStandby(state);
   const view = service && state ? cameraView(service, state, now, camera) : null;
   const tally = snapshot?.tally;
   const switcherMode = snapshot?.atem.mode;
@@ -251,6 +254,10 @@ function CueScreen({ camera }: { camera: number }) {
     filter: settings.brightness < 100 ? `brightness(${settings.brightness / 100})` : undefined,
   } as CSSProperties;
 
+  // 화면 새로고침·앱 업데이트 알림은 행사 진행 중이 아니고 내 카메라가 송출 중이 아닐 때만 (설치하면 앱이 잠시 닫힘)
+  const idle = standby && phase !== 'onair';
+  useReloadOnServerUpdate(server, idle);
+
   if (simple) {
     const look = !connected ? 'off' : onAir ? 'onair' : showPvw ? 'pvw' : 'off';
     return (
@@ -304,6 +311,7 @@ function CueScreen({ camera }: { camera: number }) {
             <small>화면 꺼짐 방지 · 전체 화면</small>
           </button>
         )}
+        <AppUpdateBar server={server} idle={idle} />
       </div>
     );
   }
@@ -456,6 +464,7 @@ function CueScreen({ camera }: { camera: number }) {
           <small>화면 꺼짐 방지 · 전체 화면</small>
         </button>
       )}
+      <AppUpdateBar server={server} idle={idle} />
     </div>
   );
 }
