@@ -6,6 +6,8 @@ import { FULL_CAPS, type AtemAdapter } from '../atem/types';
 export class SwitchableAdapter implements AtemAdapter {
   private listeners = new Set<(s: AtemStatus) => void>();
   private unsubInner: () => void;
+  /** exclusive() 로 묶은 명령은 하나씩 */
+  private lock: Promise<unknown> = Promise.resolve();
 
   constructor(private inner: AtemAdapter) {
     this.unsubInner = inner.onStatus(() => this.emit());
@@ -40,6 +42,11 @@ export class SwitchableAdapter implements AtemAdapter {
   }
   disconnect() {
     return this.inner.disconnect();
+  }
+  exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(fn);
+    this.lock = run.catch(() => {});
+    return run;
   }
   setPreview(input: number) {
     return this.inner.setPreview(input);

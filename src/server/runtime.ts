@@ -318,7 +318,9 @@ export class ShowRuntime extends EventEmitter<RuntimeEvents> {
         return;
       }
       try {
-        const notice = await fn();
+        const atem = this.opts.atem;
+        // 장비 연결 화면의 시험 컷과 섞이지 않게 (PVW 지정과 컷 사이에 다른 명령이 끼면 다른 카메라가 나감)
+        const notice = await (atem.exclusive ? atem.exclusive(fn) : fn());
         if (typeof notice === 'string' && notice) this.record('partial', label, notice);
         else if (!quiet) this.record('ok', label, null);
       } catch (err) {

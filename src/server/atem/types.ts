@@ -19,6 +19,11 @@ export interface AtemAdapter {
   setDownstreamKeyOnAir(keyer: number, onAir: boolean): Promise<void>;
   /** 이 스위처로 할 수 있는 것. 없으면 전부 가능 (ATEM) */
   capabilities?(): SwitcherCaps;
+  /**
+   * fn 안의 명령들(PVW 지정 → 컷 등)을 다른 곳의 명령과 섞이지 않게 한 묶음으로 실행 (SwitchableAdapter).
+   * 큐 진행과 장비 연결 화면의 시험 컷이 겹쳐도 PVW 지정과 컷 사이에 다른 PVW 지정이 끼지 않게 한다
+   */
+  exclusive?<T>(fn: () => Promise<T>): Promise<T>;
 }
 
 export const FULL_CAPS: SwitcherCaps = { cameras: null, transition: true, macro: true, dsk: true };
