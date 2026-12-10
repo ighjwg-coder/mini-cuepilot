@@ -80,3 +80,101 @@ Filename: "{app}\{#AppExeCmd}"; Description: "지금 CamCue 실행"; Flags: post
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CamCue"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
 
 ; 사용자 데이터(%LOCALAPPDATA%\CamCue)는 제거 시에도 남겨 둠 (큐시트 보존)
+
+[Code]
+// 자동 업데이트: 캠큐 서버(src/server/updater.ts)가 이 설치 파일을
+//   /SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR=<설치 폴더> /LOG=<기록> /CAMCUEPID=<서버 PID>
+// 로 실행한다 (Windows 권한 확인 "예" 뒤 여기부터 관리자 권한).
+//  1. 파일을 바꾸기 전: {app}\update-stop (내용 = PID) 을 만들어 서버에 종료 요청 → 서버가 정리하고 스스로 끝남 (코드 0)
+//     약 20초 안에 안 끝나면 강제 종료. 런처(CamCue.cmd)는 update-stop 이 있으면 서버를 다시 띄우지 않음
+//  2. 설치가 끝나면 (실패해도) 원래 사용자 권한으로 CamCue.cmd --after-update 실행 (브라우저는 새로 열지 않음)
+// CAMCUEPID · update-stop · --after-update 는 이전 버전 서버·런처와의 약속 — 이름을 바꾸면 자동 업데이트가 깨진다
+// /CAMCUEPID 없이 실행하면(직접 설치) 아래 코드는 아무 것도 하지 않음
+var
+  CamCuePid: String;
+  StopFile: String;
+  AppDirCache: String;
+  ServerStopped: Boolean;
+  Relaunched: Boolean;
+
+function IsDigits(const S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(S) > 0;
+  for I := 1 to Length(S) do
+    if (S[I] < '0') or (S[I] > '9') then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;
+
+// 그 PID 의 node.exe 가 아직 실행 중인가 (find: 찾으면 0, 없으면 1)
+function CamCueRunning(): Boolean;
+var
+  RC: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "PID eq ' + CamCuePid + '" /NH | find /I "node.exe" >nul',
+    '', SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0);
+end;
+
+// 파일 사용 중 검사(CloseApplications)보다 먼저 불림
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I, RC: Integer;
+begin
+  Result := '';
+  CamCuePid := ExpandConstant('{param:CAMCUEPID|}');
+  if not IsDigits(CamCuePid) then
+  begin
+    CamCuePid := '';
+    Exit;
+  end;
+  AppDirCache := ExpandConstant('{app}');
+  StopFile := AddBackslash(AppDirCache) + 'update-stop';
+  Log('CamCue update: asking server PID ' + CamCuePid + ' to stop (' + StopFile + ')');
+  if not SaveStringToFile(StopFile, CamCuePid, False) then
+    Log('CamCue update: could not write ' + StopFile);
+  ServerStopped := True;
+  I := 0;
+  while CamCueRunning() and (I < 30) do
+  begin
+    Sleep(500);
+    I := I + 1;
+  end;
+  if CamCueRunning() then
+  begin
+    Log('CamCue update: server did not stop in time, terminating PID ' + CamCuePid);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/PID ' + CamCuePid + ' /F', '', SW_HIDE, ewWaitUntilTerminated, RC);
+    Sleep(1000);
+  end
+  else
+    Log('CamCue update: server stopped');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  // 파일 교체가 끝나면 종료 요청 파일 정리 (남아 있으면 런처가 비정상 종료 뒤 재시작을 하지 않음)
+  if (CurStep = ssPostInstall) and (StopFile <> '') then
+    DeleteFile(StopFile);
+end;
+
+// Setup 이 끝나기 직전 (성공·실패 모두). 업데이트로 서버를 멈췄으면 다시 켬
+procedure DeinitializeSetup();
+var
+  RC: Integer;
+begin
+  if (not ServerStopped) or Relaunched then
+    Exit;
+  Relaunched := True;
+  DeleteFile(StopFile);
+  Log('CamCue update: relaunching ' + AddBackslash(AppDirCache) + 'CamCue.cmd');
+  try
+    if not ExecAsOriginalUser(AddBackslash(AppDirCache) + 'CamCue.cmd', '--after-update', AppDirCache,
+      SW_SHOWMINNOACTIVE, ewNoWait, RC) then
+      Log('CamCue update: relaunch failed: ' + SysErrorMessage(RC));
+  except
+    Log('CamCue update: relaunch failed: ' + GetExceptionMessage);
+  end;
+end;

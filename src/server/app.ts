@@ -18,6 +18,7 @@ import { registerStagePlotRoutes, StagePlotStore } from './stagePlots';
 import { registerTallyRoutes } from './tallyFeed';
 import { attachWebSocket } from './ws';
 import { INTERCOM_OPEN_POSTS, registerIntercomRoutes, type IntercomHub } from './intercom';
+import { registerUpdateRoutes, type Updater } from './updater';
 
 export interface AppDeps {
   repo: ServiceRepo;
@@ -42,6 +43,8 @@ export interface AppDeps {
   contiRulesPath?: string;
   /** 인터컴 중계. 있으면 /api/intercom · /ws/intercom 제공 (UDP 는 호출 측이 listen 후 start) */
   intercom?: IntercomHub;
+  /** 자동 업데이트. 있으면 /api/update 제공 */
+  updater?: Updater;
 }
 
 class HttpError extends Error {
@@ -72,8 +75,10 @@ export async function buildApp({
   stagePlotDir,
   contiRulesPath,
   intercom,
+  updater,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 5 * 1024 * 1024, ...(https ? { https } : {}) }) as unknown as FastifyInstance;
+  const apkAvailable = () => !!apkPath && existsSync(apkPath);
   const pinOf = (req: { headers: Record<string, string | string[] | undefined> }) => {
     const v = req.headers['x-camcue-pin'];
     return typeof v === 'string' ? decodeURIComponent(v) : undefined;
@@ -98,7 +103,8 @@ export async function buildApp({
     return reply.status(500).send({ error: '서버 오류' });
   });
 
-  const ws = attachWebSocket(app.server, runtime, access, intercom);
+  // 접속하면 서버 버전·앱 설치 파일 여부를 알려 줌 → 웹 화면이 업데이트 뒤 새로고침, 폰 앱이 앱 업데이트 판단
+  const ws = attachWebSocket(app.server, runtime, access, intercom, () => ({ version: APP_VERSION, apk: apkAvailable() }));
   app.addHook('onClose', async () => ws.close());
   if (intercom) {
     registerIntercomRoutes(app, intercom);
@@ -113,6 +119,7 @@ export async function buildApp({
   // 탈리 램프 기기(M5StickC Plus 등)용: 카메라 한 대 상태만 가볍게
   registerTallyRoutes(app, runtime);
   if (stagePlotDir) registerStagePlotRoutes(app, new StagePlotStore(stagePlotDir));
+  if (updater) registerUpdateRoutes(app, updater);
   if (contiRulesPath) registerContiRoutes(app, contiRulesPath);
 
   /** 폰 접속용 LAN 주소. 포트는 요청 Host 헤더 기준(개발 모드 Vite 5173 / 운영 38080 모두 대응) */
@@ -126,7 +133,6 @@ export async function buildApp({
   });
 
   // ── 안드로이드 앱 내려받기 ──
-  const apkAvailable = () => !!apkPath && existsSync(apkPath);
   const sendApk = async (_req: unknown, reply: import('fastify').FastifyReply) => {
     if (!apkAvailable()) throw new HttpError(404, '이 버전에는 안드로이드 앱 설치 파일이 들어 있지 않습니다');
     return reply

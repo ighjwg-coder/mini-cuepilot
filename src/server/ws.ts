@@ -29,8 +29,17 @@ interface ClientInfo extends ConnectedClient {
 /** 명령(GO/BACK/HOLD...)을 보낼 수 있는 역할 */
 const COMMAND_ROLES: ReadonlySet<ClientRole> = new Set(['director']);
 
-/** intercom: 있으면 인터컴 참여자·말하는 사람 상태도 모든 화면에 알린다 (카메라맨 폰 인터컴 표시용) */
-export function attachWebSocket(server: Server, runtime: ShowRuntime, access: AccessPolicy = OPEN_ACCESS, intercom?: IntercomHub) {
+/**
+ * intercom: 있으면 인터컴 참여자·말하는 사람 상태도 모든 화면에 알린다 (카메라맨 폰 인터컴 표시용)
+ * serverInfo: 있으면 접속 직후 서버 버전·앱 설치 파일 여부를 보낸다 (업데이트 뒤 새로고침·앱 업데이트 안내)
+ */
+export function attachWebSocket(
+  server: Server,
+  runtime: ShowRuntime,
+  access: AccessPolicy = OPEN_ACCESS,
+  intercom?: IntercomHub,
+  serverInfo?: () => { version: string; apk: boolean },
+) {
   const wss = new WebSocketServer({ noServer: true });
   const clients = new Map<WebSocket, ClientInfo>();
   let seq = 0;
@@ -62,6 +71,7 @@ export function attachWebSocket(server: Server, runtime: ShowRuntime, access: Ac
   wss.on('connection', (socket, req: IncomingMessage) => {
     const info: ClientInfo = { id: ++seq, role: 'viewer', camera: null, socket, remote: req.socket.remoteAddress };
     clients.set(socket, info);
+    if (serverInfo) send(socket, { type: 'server', ...serverInfo() });
     send(socket, { type: 'service', service: runtime.service });
     send(socket, { type: 'state', ...runtime.snapshot() });
     if (intercom) send(socket, { type: 'intercom', ...intercom.status() });

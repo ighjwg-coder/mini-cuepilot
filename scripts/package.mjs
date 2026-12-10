@@ -103,11 +103,15 @@ title CamCue v${version} - DO NOT CLOSE THIS WINDOW (minimize it)
 cd /d "%~dp0"
 set "CAMCUE_DATA_DIR=%LOCALAPPDATA%\\CamCue"
 set "CAMCUE_OPEN_BROWSER=1"
+rem Started again by the installer after an automatic update: the browser page is already open
+if /i "%~1"=="--after-update" set "CAMCUE_OPEN_BROWSER=0"
 rem Disable console QuickEdit: a click in this window must not freeze the server
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0quickedit-off.ps1" >nul 2>&1
 :run
 "%~dp0node\\node.exe" "%~dp0app\\dist\\server\\index.mjs"
 if not errorlevel 1 goto :eof
+rem Stopped by the installer for an update: do not restart (the installer starts the new version)
+if exist "%~dp0update-stop" goto :eof
 echo.
 echo  CamCue stopped unexpectedly. Restarting in 5 seconds... (close this window to quit)
 set "CAMCUE_OPEN_BROWSER=0"

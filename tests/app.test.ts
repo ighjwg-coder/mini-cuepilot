@@ -5,6 +5,7 @@ import WebSocket from 'ws';
 import type { ServerMessage } from '../src/shared/protocol';
 import type { Service } from '../src/shared/types';
 import { buildApp } from '../src/server/app';
+import { APP_VERSION } from '../src/shared/version';
 import { DisabledAtemAdapter } from '../src/server/atem';
 import { ServiceRepo } from '../src/server/repo';
 import { ShowRuntime } from '../src/server/runtime';
@@ -113,6 +114,13 @@ describe('REST API', () => {
 });
 
 describe('WebSocket', () => {
+  it('접속 직후 서버 버전·앱 설치 파일 여부 (업데이트 뒤 화면 새로고침·앱 업데이트 판단)', async () => {
+    const c = await connect();
+    const info = await c.next('server');
+    expect(info).toEqual({ type: 'server', version: APP_VERSION, apk: false });
+    c.ws.close();
+  });
+
   it('접속 시 service + state 스냅샷 수신, 디렉터 GO 가 모든 클라이언트에 브로드캐스트', async () => {
     const director = await connect();
     const cam = await connect();

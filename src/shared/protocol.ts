@@ -117,4 +117,6 @@ export type ServerMessage =
   /** hello 응답: 이 연결로 진행 명령(GO 등)을 보낼 수 있는가 */
   | { type: 'access'; canControl: boolean; reason: string | null }
   /** 인터컴 참여자·말하는 사람 (바뀔 때마다) */
-  | ({ type: 'intercom' } & IntercomStatus);
+  | ({ type: 'intercom' } & IntercomStatus)
+  /** 접속 직후: 서버 버전 · 안드로이드 앱 설치 파일(/app) 여부. 이전 버전 화면은 모르는 메시지라 무시 */
+  | { type: 'server'; version: string; apk: boolean };
