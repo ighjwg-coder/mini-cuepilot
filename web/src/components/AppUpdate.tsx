@@ -2,9 +2,10 @@
 //  - 캠큐 PC 가 새 버전으로 바뀌었으면 화면(웹)을 한 번 새로고침해 새 화면을 받음 (행사 진행 중이면 끝난 뒤)
 //  - 안드로이드 앱이 캠큐 PC 보다 옛 버전이면 아래쪽 알림: [설치] → 앱이 PC 에서 새 APK 를 받아 설치 (v0.1.7 앱부터)
 //    그보다 예전 앱은 [설치] 기능이 없어 캠큐 PC 홈 화면 QR 로 한 번 새로 설치하도록 안내
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { compareVersions } from '@shared/update';
 import { APP_VERSION } from '@shared/version';
+import { bytesPerSecond, formatRate, pushSample, remainingText, type RateSample } from '../lib/downloadRate';
 import { appUpdateStart, appUpdateState, appVersion, canAppUpdate, inApp, type AppUpdateState } from '../lib/appBridge';
 
 type ServerInfo = { version: string; apk: boolean } | null;
@@ -57,6 +58,16 @@ export function AppUpdateBar({ server, idle }: { server: ServerInfo; idle: boole
     return () => clearInterval(t);
   }, [busy]);
 
+  // 받기 속도: 받은 양 변화로 계산 (0.1.7·0.1.8 앱도 받은 양은 알려 줌)
+  const samples = useRef<RateSample[]>([]);
+  useEffect(() => {
+    if (st?.phase !== 'downloading') {
+      samples.current = [];
+      return;
+    }
+    samples.current = pushSample(samples.current, { t: performance.now(), received: st.received });
+  }, [st]);
+
   // 설치 허용 설정에서 돌아오면 상태 다시 읽기
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && canAppUpdate() && setSt(appUpdateState());
@@ -93,9 +104,20 @@ export function AppUpdateBar({ server, idle }: { server: ServerInfo; idle: boole
   let body: React.ReactNode;
   let actions: React.ReactNode = null;
   switch (st?.phase) {
-    case 'downloading':
-      body = st.total > 0 ? `앱 받는 중… ${Math.floor((st.received / st.total) * 100)}% (${MB(st.received)} / ${MB(st.total)})` : `앱 받는 중… ${MB(st.received)}`;
+    case 'downloading': {
+      const bps = bytesPerSecond(samples.current);
+      const left = remainingText(st.received, st.total, bps);
+      const amount = st.total > 0 ? `${Math.floor((st.received / st.total) * 100)}% (${MB(st.received)} / ${MB(st.total)})` : MB(st.received);
+      body = (
+        <>
+          앱 받는 중… {amount}
+          <span className="app-update-rate">
+            {bps === null ? '속도 계산 중…' : `${formatRate(bps)}${left ? ` · 남은 시간 ${left}` : ''}`}
+          </span>
+        </>
+      );
       break;
+    }
     case 'installing':
       body = '설치 중 — 앱이 잠시 닫힙니다. "업데이트 완료" 알림을 누르거나 앱 아이콘으로 다시 여세요.';
       break;

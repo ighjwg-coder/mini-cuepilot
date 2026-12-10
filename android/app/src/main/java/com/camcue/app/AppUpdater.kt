@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import org.json.JSONObject
@@ -24,6 +25,7 @@ import java.net.URL
  *  - 안드로이드 12 이상 + 같은 서명 + 자기 자신 업데이트 → UPDATE_PACKAGES_WITHOUT_USER_ACTION 으로 확인 창 없이 설치될 수 있음
  *    (조건이 안 맞으면 시스템 확인 창이 뜨고 [업데이트]를 누르면 됨 — STATUS_PENDING_USER_ACTION)
  *  - 처음 한 번은 "이 출처의 앱 설치 허용"(알 수 없는 앱 설치) 설정이 필요할 수 있음 → 설정 화면을 열어 줌
+ *  - 받는 동안 Wi-Fi 잠금(절전 끔·고성능): 절전 중엔 데이터가 묶여 띄엄띄엄 와서 느려질 수 있음 (v0.1.9 앱부터)
  *  - 설치되면 앱이 닫히고, "업데이트 완료" 알림을 누르면 다시 열림 (마지막 카메라로 자동 접속)
  */
 object AppUpdater {
@@ -108,7 +110,15 @@ object AppUpdater {
             val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val apk = File(dir, "camcue.apk")
-            download(apkUrl, apk)
+            val lock = wifiLock(ctx)
+            try {
+                download(apkUrl, apk)
+            } finally {
+                try {
+                    if (lock?.isHeld == true) lock.release()
+                } catch (_: Exception) {
+                }
+            }
             val info = ctx.packageManager.getPackageArchiveInfo(apk.path, 0)
                 ?: throw IllegalStateException("받은 파일이 앱 설치 파일이 아닙니다")
             if (info.packageName != ctx.packageName) throw IllegalStateException("다른 앱의 설치 파일입니다 (${info.packageName})")
@@ -120,6 +130,19 @@ object AppUpdater {
         } catch (e: Exception) {
             fail(e.message ?: e.toString())
         }
+    }
+
+    /**
+     * 받는 동안 Wi-Fi 절전을 끔. 안드로이드 10 이상은 LOW_LATENCY(앱이 화면에 떠 있을 때 효과 — [설치]를 누른 직후가 그 상태),
+     * 그 이전은 HIGH_PERF. 기기가 거부하면 잠금 없이 받음
+     */
+    private fun wifiLock(ctx: Context): WifiManager.WifiLock? = try {
+        val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi.createWifiLock(mode, "camcue-update").apply { setReferenceCounted(false); acquire() }
+    } catch (_: Exception) {
+        null
     }
 
     private fun download(url: String, out: File) {
