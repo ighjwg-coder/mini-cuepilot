@@ -266,9 +266,10 @@ function LivePanel({
 
       {/* 마우스 클릭으로 버튼이 포커스를 가지면 Space 가 버튼 클릭까지 일으켜 GO 가 두 번 나가므로 포커스 방지 */}
       {recentProblem && (
-        <div className="director-alert">
-          ⚠️ {recentProblem.result === 'skipped' ? '컷 못 보냄' : '컷 실패'}: {recentProblem.label}
-          {recentProblem.error ? ` — ${recentProblem.error}` : ''} · 큐는 넘어갔지만 송출은 바뀌지 않았을 수 있습니다
+        <div className={`director-alert ${recentProblem.result === 'partial' ? 'partial' : ''}`}>
+          ⚠️ {PROBLEM_TITLE[recentProblem.result]}: {recentProblem.label}
+          {recentProblem.error ? ` — ${recentProblem.error}` : ''}
+          {recentProblem.result !== 'partial' && ' · 큐는 넘어갔지만 송출은 바뀌지 않았을 수 있습니다'}
         </div>
       )}
 
@@ -439,8 +440,10 @@ function RunLogs() {
   );
 }
 
+const PROBLEM_TITLE = { ok: '', failed: '컷 실패', skipped: '컷 못 보냄', partial: '일부만 실행' } as const;
+
 function CommandLog({ log, now }: { log: ShowSnapshot['commandLog']; now: number }) {
-  const mark = { ok: '✓', failed: '✕', skipped: '–' } as const;
+  const mark = { ok: '✓', failed: '✕', skipped: '–', partial: '△' } as const;
   return (
     <details className="cmd-log">
       <summary>스위처 명령 기록 (최근 {log.length})</summary>

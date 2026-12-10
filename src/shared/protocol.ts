@@ -66,8 +66,8 @@ export const isRealTally = (t: Pick<Tally, 'source'> | null | undefined) => t?.s
 export interface CommandLogEntry {
   id: number;
   at: number;
-  /** ok: 보냄 / failed: 장비 오류 / skipped: 스위처 미연결로 못 보냄 */
-  result: 'ok' | 'failed' | 'skipped';
+  /** ok: 보냄 / failed: 장비 오류 / skipped: 스위처 미연결로 못 보냄 / partial: 카메라 전환은 했지만 스위처에 없는 기능(DSK·매크로)은 건너뜀 */
+  result: 'ok' | 'failed' | 'skipped' | 'partial';
   label: string;
   error: string | null;
 }

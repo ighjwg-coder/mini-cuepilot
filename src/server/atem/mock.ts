@@ -102,6 +102,8 @@ export class MockAtemAdapter implements AtemAdapter {
   async cut() {
     await this.command();
     this.log.push({ op: 'cut' });
+    // 진행 중인 AUTO 는 이 컷으로 끝남 — 타이머를 남겨 두면 나중에 PGM/PVW 가 한 번 더 바뀌어 엉뚱한 카메라가 나감
+    if (this.transitionTimer) clearTimeout(this.transitionTimer);
     this.swap();
   }
 

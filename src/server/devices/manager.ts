@@ -129,14 +129,16 @@ export class DeviceManager {
     await inner.sendRaw(parseHex(hex));
   }
 
-  /** 시험 컷: 지정 카메라를 바로 PGM 으로 (스위처 종류와 무관) */
+  /** 시험 컷: 지정 카메라를 바로 PGM 으로 (스위처 종류와 무관). 큐 진행 명령과는 하나씩 (섞이지 않게) */
   async testTake(camera: number) {
-    const inner = this.switcher.current;
-    if (!inner.status().connected) throw new Error('스위처가 연결되어 있지 않습니다');
-    if (inner.status().tallyOnly) throw new Error('탈리만 읽는 설정이라 컷을 보내지 않습니다 — 패널에서 컷하세요');
-    if (inner instanceof IkegamiRouterAdapter || inner instanceof GpiSwitcherAdapter) return inner.take(camera);
-    await inner.setPreview(camera);
-    await inner.cut();
+    await this.switcher.exclusive(async () => {
+      const inner = this.switcher.current;
+      if (!inner.status().connected) throw new Error('스위처가 연결되어 있지 않습니다');
+      if (inner.status().tallyOnly) throw new Error('탈리만 읽는 설정이라 컷을 보내지 않습니다 — 패널에서 컷하세요');
+      if (inner instanceof IkegamiRouterAdapter || inner instanceof GpiSwitcherAdapter) return inner.take(camera);
+      await inner.setPreview(camera);
+      await inner.cut();
+    });
   }
 
   async pulse(channel: number) {

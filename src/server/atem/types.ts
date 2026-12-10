@@ -19,6 +19,11 @@ export interface AtemAdapter {
   setDownstreamKeyOnAir(keyer: number, onAir: boolean): Promise<void>;
   /** 이 스위처로 할 수 있는 것. 없으면 전부 가능 (ATEM) */
   capabilities?(): SwitcherCaps;
+  /**
+   * fn 안의 명령들(PVW 지정 → 컷 등)을 다른 곳의 명령과 섞이지 않게 한 묶음으로 실행 (SwitchableAdapter).
+   * 큐 진행과 장비 연결 화면의 시험 컷이 겹쳐도 PVW 지정과 컷 사이에 다른 PVW 지정이 끼지 않게 한다
+   */
+  exclusive?<T>(fn: () => Promise<T>): Promise<T>;
 }
 
 export const FULL_CAPS: SwitcherCaps = { cameras: null, transition: true, macro: true, dsk: true };
@@ -31,25 +36,45 @@ export const camerasFrom = (channels: number[]) => channels.flatMap((ch, i) => (
  * cut/auto 는 해당 카메라를 PVW 에 올린 뒤 트랜지션 → PVW/PGM 상태가 항상 ATEM 표준 흐름과 일치.
  * macro/dsk 큐도 "이 카메라가 송출 중" 이어야 하므로, 송출 카메라가 다르면 먼저 컷한 뒤 실행.
  * macro/dsk 의 n 은 사람 기준 1부터 → atem-connection 은 0부터.
+ * 반환: 스위처에 없는 기능(OBS·vMix 의 DSK·매크로 등)이라 카메라 전환만 하고 건너뛰었으면 그 안내 문구, 아니면 null
  */
-export async function executeAtemAction(atem: AtemAdapter, camera: number, action: AtemAction): Promise<void> {
+export async function executeAtemAction(atem: AtemAdapter, camera: number, action: AtemAction): Promise<string | null> {
+  const caps = atem.capabilities?.() ?? FULL_CAPS;
   switch (action.kind) {
     case 'cut':
       await atem.setPreview(camera);
       await atem.cut();
-      return;
+      return null;
     case 'auto':
       await atem.setPreview(camera);
       await atem.autoTransition();
-      return;
+      return null;
     case 'macro':
       await cutIfNeeded(atem, camera);
+      if (!caps.macro) return `${switcherName(atem)} 에는 매크로가 없어 매크로 ${action.index} 은(는) 건너뜀 — 카메라 전환은 됨`;
       await atem.runMacro(action.index - 1);
-      return;
+      return null;
     case 'dsk':
       await cutIfNeeded(atem, camera);
+      if (!caps.dsk) return `${switcherName(atem)} 에는 DSK 가 없어 DSK ${action.keyer} ${action.onAir ? '켜기' : '끄기'}는 건너뜀 — 카메라 전환은 됨`;
       await atem.setDownstreamKeyOnAir(action.keyer - 1, action.onAir);
-      return;
+      return null;
+  }
+}
+
+function switcherName(atem: AtemAdapter): string {
+  switch (atem.status().mode) {
+    case 'obs':
+      return 'OBS';
+    case 'vmix':
+      return 'vMix';
+    case 'ikegami':
+    case 'ikegami-lan':
+      return '이케가미';
+    case 'gpi':
+      return 'GPI 컷';
+    default:
+      return '이 스위처';
   }
 }
 

@@ -306,8 +306,8 @@ export class ShowRuntime extends EventEmitter<RuntimeEvents> {
   }
 
   /** ATEM 명령은 순서 보장을 위해 직렬 큐로 실행. 실패해도 쇼 진행은 계속된다 */
-  /** quiet: 성공은 기록하지 않음 (PVW 준비 등 보조 명령) */
-  private enqueueAtem(label: string, fn: () => Promise<void>, quiet = false) {
+  /** quiet: 성공은 기록하지 않음 (PVW 준비 등 보조 명령). fn 이 문구를 돌려주면 "일부만 실행" 으로 기록 */
+  private enqueueAtem(label: string, fn: () => Promise<void | string | null>, quiet = false) {
     this.atemQueue = this.atemQueue.then(async () => {
       const status = this.opts.atem.status();
       if (!status.connected) {
@@ -318,8 +318,11 @@ export class ShowRuntime extends EventEmitter<RuntimeEvents> {
         return;
       }
       try {
-        await fn();
-        if (!quiet) this.record('ok', label, null);
+        const atem = this.opts.atem;
+        // 장비 연결 화면의 시험 컷과 섞이지 않게 (PVW 지정과 컷 사이에 다른 명령이 끼면 다른 카메라가 나감)
+        const notice = await (atem.exclusive ? atem.exclusive(fn) : fn());
+        if (typeof notice === 'string' && notice) this.record('partial', label, notice);
+        else if (!quiet) this.record('ok', label, null);
       } catch (err) {
         this.opts.log(`ATEM 명령 실패: ${label}`, err);
         this.record('failed', label, (err as Error)?.message ?? String(err));
