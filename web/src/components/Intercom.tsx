@@ -229,7 +229,7 @@ export function IntercomPcPanel({ status, compact = false }: { status: IntercomS
       {st.mic === 'starting' && <div className="ic-help">마이크 여는 중… (처음이면 브라우저가 허용을 묻습니다)</div>}
       {st.micError && <div className="ic-warn">{st.micError}</div>}
       {status && !status.udp && <div className="ic-warn">서버 인터컴 UDP 를 열지 못해 폰 앱은 참여할 수 없습니다 (캠큐 서버 창 확인)</div>}
-      <div className={`ic-hearing ${talkers.length ? 'on' : ''}`}>{talkers.length ? `🔊 ${talkerText(talkers, null)}` : '조용함'}</div>
+      <div className={`ic-hearing ${talkers.length ? 'on' : ''}`}>{talkers.length ? `🔊 ${talkerText(talkers, null)}` : '발화자: 없음'}</div>
       <TargetChips value={st.target} onChange={(t) => engine.setTarget(t)} cameras={cams} />
       <PttButton mode={mode} talk={talk} onTalk={onTalk} disabled={st.mic !== 'on' || !st.connected}>
         {st.talking ? (
@@ -464,7 +464,7 @@ export function CueIntercomBar({
         ) : s.hearing.length > 0 ? (
           <div className="cs-ic-talker">🔊 {s.hearingPrivate ? '방송실 → 나에게만' : '말하는 중'}</div>
         ) : (
-          <div className="cs-ic-quiet">인터컴 · 조용함</div>
+          <div className="cs-ic-quiet">인터컴 · 발화자: 없음</div>
         )}
         {problem ? (
           <div className="cs-ic-warn">{problem}</div>
@@ -552,7 +552,7 @@ export function IntercomAppPanel({ status }: { status: IntercomStatus | null }) 
           </button>
         )}
       </div>
-      <div className={`ic-hearing ${talkers.length ? 'on' : ''}`}>{talkers.length ? `🔊 ${talkerText(talkers, null)}` : '조용함'}</div>
+      <div className={`ic-hearing ${talkers.length ? 'on' : ''}`}>{talkers.length ? `🔊 ${talkerText(talkers, null)}` : '발화자: 없음'}</div>
       <TargetChips value={target} onChange={changeTarget} cameras={cams} />
       <PttButton mode={mode} talk={s.talk} onTalk={(t) => app.setTalk(t, target)} disabled={s.permission !== 'granted' || !s.joined} className="big">
         {s.sending ? `● 말하는 중 → ${targetLabel(target)}` : pttHint(mode)}

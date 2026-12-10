@@ -732,6 +732,7 @@ kbd {
   color: #fff;
 }
 .ic-ptt {
+  word-break: keep-all;
   min-height: 72px;
   display: flex;
   flex-direction: column;

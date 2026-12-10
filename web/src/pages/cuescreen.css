@@ -659,6 +659,8 @@
   display: flex;
   align-items: stretch;
   gap: 2vmin;
+  /* 한글은 단어 단위로 줄바꿈 (좁은 폰에서 "탭하 / 면" 처럼 끊기지 않게) */
+  word-break: keep-all;
 }
 .cs-ic.float {
   position: absolute;
