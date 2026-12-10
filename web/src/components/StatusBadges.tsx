@@ -1,4 +1,6 @@
 import type { ConnectedClient, ShowSnapshot } from '@shared/protocol';
+import { compareVersions } from '@shared/update';
+import { APP_VERSION } from '@shared/version';
 import { cameraColor, formatTimecode } from '../lib/format';
 
 export function ConnectionBadge({ connected }: { connected: boolean }) {
@@ -54,9 +56,30 @@ export function camCounts(clients: ConnectedClient[]): Map<number, number> {
   return m;
 }
 
-/** 접속 중인 CueScreen. 같은 번호가 2대 이상이면 ×2 경고, expected 중 접속 안 한 번호는 흐리게 */
+/** 이 폰 화면이 캠큐 PC 보다 옛 버전인가 — 앱이 옛 버전이면 'app', 화면만 옛 것이면 'web' */
+export function outdated(c: ConnectedClient): 'app' | 'web' | null {
+  if (c.app && compareVersions(APP_VERSION, c.app) > 0) return 'app';
+  if (c.web && c.web !== APP_VERSION) return 'web';
+  return null;
+}
+
+/** 버전 설명: "앱 v0.1.8" · "브라우저" · "앱 v0.1.6 이하" */
+export function clientVersionLabel(c: ConnectedClient): string {
+  if (c.app) return `앱 v${c.app}`;
+  if (c.web) return '브라우저';
+  return '앱/화면 v0.1.6 이하';
+}
+
+/** 접속 중인 CueScreen. 같은 번호가 2대 이상이면 ×2 경고, expected 중 접속 안 한 번호는 흐리게, 옛 버전 앱이면 ⚠ */
 export function CamClients({ clients, expected = [] }: { clients: ConnectedClient[]; expected?: number[] }) {
   const counts = camCounts(clients);
+  const old = new Map<number, string[]>();
+  for (const c of clients) {
+    if (c.role !== 'cam' || !c.camera) continue;
+    const o = outdated(c);
+    // 0.1.6 이하 화면은 버전을 알려 주지 않음 → 옛 버전으로 표시
+    if (o === 'app' || (!c.app && !c.web)) old.set(c.camera, [...(old.get(c.camera) ?? []), clientVersionLabel(c)]);
+  }
   const cams = [...new Set([...counts.keys(), ...expected])].sort((a, b) => a - b);
   return (
     <span className="badge" title="접속 중인 CueScreen (흐린 번호 = 접속 안 함, ×2 = 같은 번호 화면이 여러 대)">
@@ -69,11 +92,13 @@ export function CamClients({ clients, expected = [] }: { clients: ConnectedClien
           return (
             <span
               key={n}
-              className={`cam-chip ${k === 0 ? 'missing' : ''} ${k > 1 ? 'dup' : ''}`}
+              className={`cam-chip ${k === 0 ? 'missing' : ''} ${k > 1 ? 'dup' : ''} ${old.has(n) ? 'old' : ''}`}
               style={{ background: cameraColor(n) }}
+              title={old.has(n) ? `CAM ${n}: ${old.get(n)!.join(', ')} — 캠큐 PC(v${APP_VERSION})보다 옛 버전. 홈 화면 '지금 연결된 폰'에서 방법 확인` : undefined}
             >
               {n}
               {k > 1 && `×${k}`}
+              {old.has(n) && '⚠'}
             </span>
           );
         })

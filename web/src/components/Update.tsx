@@ -211,6 +211,19 @@ export function UpdateSection() {
           </p>
         </>
       )}
+      {s && (s.history?.length ?? 0) > 0 && (
+        <details className="update-history">
+          <summary>업데이트 기록 ({s.history.length})</summary>
+          <ul>
+            {s.history.map((h) => (
+              <li key={`${h.at}-${h.to}`} className={h.ok ? '' : 'bad'}>
+                <span className="mono">{new Date(h.at).toLocaleString()}</span> — {h.ok ? '✅' : '⚠'} v{h.from} → v{h.to}
+                {!h.ok && <div className="muted">{h.message}</div>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

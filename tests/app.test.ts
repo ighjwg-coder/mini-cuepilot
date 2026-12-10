@@ -144,6 +144,23 @@ describe('WebSocket', () => {
     cam.ws.close();
   });
 
+  it('폰 앱·화면 버전을 접속 목록에 표시 (옛 화면은 null, 이상한 값은 버림)', async () => {
+    const viewer = await connect();
+    const app = await connect();
+    const old = await connect();
+    const weird = await connect();
+    viewer.send({ type: 'hello', role: 'viewer' });
+    app.send({ type: 'hello', role: 'cam', camera: 2, app: '0.1.7', web: '0.1.8' });
+    old.send({ type: 'hello', role: 'cam', camera: 4 });
+    weird.send({ type: 'hello', role: 'cam', camera: 5, app: '<script>', web: 123 });
+    const m = await viewer.next('clients', (x) => [2, 4, 5].every((n) => x.clients.some((c) => c.camera === n)));
+    const by = (n: number) => m.clients.find((c) => c.camera === n);
+    expect(by(2)).toMatchObject({ role: 'cam', app: '0.1.7', web: '0.1.8' });
+    expect(by(4)).toMatchObject({ role: 'cam', app: null, web: null });
+    expect(by(5)).toMatchObject({ role: 'cam', app: null, web: null });
+    for (const c of [viewer, app, old, weird]) c.ws.close();
+  });
+
   it('카메라 클라이언트의 명령은 거부', async () => {
     const cam = await connect();
     cam.send({ type: 'hello', role: 'cam', camera: 1 });

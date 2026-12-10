@@ -51,6 +51,8 @@ export interface UpdateStatus {
   /** 진행 안내·오류 문구 */
   message: string | null;
   lastResult: UpdateResult | null;
+  /** 지난 업데이트 기록 (새 것부터, 최대 20개. 0.1.8 부터 쌓임) */
+  history: UpdateResult[];
   /** 지금 설치할 수 없는 이유 (행사 진행 중) */
   busy: string | null;
   /** 이 요청을 보낸 기기가 캠큐 PC 자신인가 */

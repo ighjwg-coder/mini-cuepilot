@@ -8,6 +8,7 @@ import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareVersions, parseVersion } from '../src/shared/update';
 import {
+  HISTORY_FILE,
   PENDING_FILE,
   STOP_FILE,
   Updater,
@@ -360,6 +361,38 @@ describe('업데이트 진행', () => {
     old.start();
     expect(old.result).toBeNull();
     expect(existsSync(join(dir, PENDING_FILE))).toBe(false);
+  });
+
+  it('업데이트 기록: 결과·설치 취소를 쌓아 두고 다시 켜도 유지 (새 것부터, 최대 20개)', async () => {
+    const dir = join(data, 'updates');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, PENDING_FILE), JSON.stringify({ from: '0.1.6', to: '0.1.7', pid: 1, startedAt: Date.now(), log: 'x' }));
+    const a = make({ fetch: fakeGitHub([release('0.1.8')]).fetch });
+    a.start();
+    a.stop();
+    expect(a.status(true).history.map((h) => [h.ok, h.from, h.to])).toEqual([[true, '0.1.6', '0.1.7']]);
+    // UAC 거부(종료 코드 2)도 기록
+    await a.check();
+    a.install();
+    await a.task;
+    spawned[0].proc.emit('exit', 2);
+    expect(a.status(true).history.map((h) => [h.ok, h.to])).toEqual([
+      [false, '0.1.8'],
+      [true, '0.1.7'],
+    ]);
+    expect(a.status(true).history[0].message).toContain('취소');
+    // 다시 켜도 그대로 (파일에서 읽음), 망가진 항목은 버림
+    const saved = JSON.parse(readFileSync(join(dir, HISTORY_FILE), 'utf8'));
+    writeFileSync(join(dir, HISTORY_FILE), JSON.stringify([...saved, { bad: 1 }, ...Array.from({ length: 30 }, () => saved[1])]));
+    const b = make({ enabled: false });
+    b.start();
+    expect(b.status(true).history).toHaveLength(20);
+    expect(b.status(true).history[0].to).toBe('0.1.8');
+    // 기록 파일이 망가져도 시작은 됨
+    writeFileSync(join(dir, HISTORY_FILE), '{not json');
+    const c = make({ enabled: false });
+    c.start();
+    expect(c.status(true).history).toEqual([]);
   });
 
   it('지난 결과가 남아 있어도 새 업데이트를 시작하면 지움 (화면이 이번 결과를 기다리게)', async () => {
