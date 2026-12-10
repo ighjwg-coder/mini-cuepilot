@@ -503,6 +503,9 @@ kbd {
   gap: 10px;
   flex-wrap: wrap;
 }
+.director-alert.partial {
+  background: #78350f;
+}
 .director-hint {
   margin-bottom: 8px;
   padding: 8px 12px;
@@ -567,6 +570,9 @@ kbd {
 .cmd-log-row.failed,
 .cmd-log-row.skipped {
   color: #fca5a5;
+}
+.cmd-log-row.partial {
+  color: #fcd34d;
 }
 
 /* 리허설 · 준비 상태 */

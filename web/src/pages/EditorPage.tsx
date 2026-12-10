@@ -49,8 +49,8 @@ export function cueProblem(cue: Cue, caps: SwitcherCaps | undefined): string | n
   if (caps.cameras && !caps.cameras.includes(cue.camera)) return `CAM ${cue.camera} 은(는) 현재 스위처 설정에 컷 출력이 없습니다 — GO 해도 컷이 나가지 않음`;
   const a = parseAtemAction(cue.atemAction);
   if (a?.kind === 'auto' && !caps.transition) return 'AUTO(트랜지션)를 지원하지 않는 스위처 — 하드 컷으로 나갑니다';
-  if (a?.kind === 'macro' && !caps.macro) return '매크로를 지원하지 않는 스위처 — 컷만 나가고 매크로는 실패';
-  if (a?.kind === 'dsk' && !caps.dsk) return 'DSK 를 지원하지 않는 스위처 — 컷만 나가고 DSK 는 실패';
+  if (a?.kind === 'macro' && !caps.macro) return '매크로를 지원하지 않는 스위처 — 카메라 컷만 나가고 매크로는 건너뜀';
+  if (a?.kind === 'dsk' && !caps.dsk) return 'DSK 를 지원하지 않는 스위처 — 카메라 컷만 나가고 DSK 는 건너뜀';
   return null;
 }
 

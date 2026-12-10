@@ -42,7 +42,8 @@ export function createRunLogger(dir: string, serviceTitle: () => string) {
     },
     command(e: CommandLogEntry) {
       if (e.result === 'ok') return; // 성공은 큐 이동 기록으로 충분
-      write(e.at, [e.result === 'failed' ? '컷 실패' : '컷 못 보냄', serviceTitle(), '', '', '', '', e.label, e.error ?? '']);
+      const kind = e.result === 'failed' ? '컷 실패' : e.result === 'partial' ? '일부만 실행' : '컷 못 보냄';
+      write(e.at, [kind, serviceTitle(), '', '', '', '', e.label, e.error ?? '']);
     },
   };
 }

@@ -103,6 +103,21 @@ describe('ShowRuntime: 연타 방지 · 명령 기록 · 위치 복원', () => {
     rt.stop();
   });
 
+  it('스위처에 없는 DSK 큐는 카메라만 전환하고 partial(일부만 실행)로 기록', async () => {
+    const gpi = new MockGpi();
+    await gpi.connect();
+    const sw = new GpiSwitcherAdapter({ gpi, cutOutputs: [1, 2, 3], pulseMs: 1 });
+    const rt = new ShowRuntime({ atem: sw, timecode: new ManualTimecodeSource(), log: () => {} });
+    rt.load(sampleService());
+    rt.command({ command: 'JUMP', actIndex: 3, cueIndex: 2 }); // CAM 3, dsk:1:on
+    await rt.idle();
+    expect(rt.tally()).toMatchObject({ program: 3 });
+    const last = rt.snapshot().commandLog.at(-1)!;
+    expect(last).toMatchObject({ result: 'partial' });
+    expect(last.error).toMatch(/DSK 가 없어 DSK 1 켜기는 건너뜀/);
+    rt.stop();
+  });
+
   it('load(service, resumeAt) 은 그 위치로 컷 없이 시작', async () => {
     const atem = new MockAtemAdapter({ transitionMs: 0, latencyMs: 0 });
     await atem.connect();

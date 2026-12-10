@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { readDeviceSettings, resolveDevices } from '../src/server/devices/config';
 import { DeviceManager } from '../src/server/devices/manager';
+import { executeAtemAction } from '../src/server/atem/types';
 import { ObsAdapter, obsAuth } from '../src/server/devices/obs';
 import { parseVmixTally, VmixAdapter } from '../src/server/devices/vmix';
 import { SECRET_MASK } from '../src/shared/devices';
@@ -123,19 +124,101 @@ describe('vMix', () => {
   });
 });
 
-/** 가짜 OBS (obs-websocket v5) */
-async function fakeObs(password?: string) {
-  const state = { program: 'CAM 1', preview: 'CAM 2', studio: true, requests: [] as Array<{ type: string; data?: any }> };
+/**
+ * 가짜 OBS (obs-websocket 5): 실제 OBS 처럼
+ *  - 미리보기 변경·트랜지션 변경·스튜디오 모드 전환 버튼은 "응답 먼저, 처리는 나중"(UI 스레드 대기열)
+ *  - 프로그램 장면 변경(SetCurrentProgramScene)은 대기열을 먼저 처리한 뒤 실행하고 응답 (OBS 의 BlockingQueued 호출)
+ *  - RequestBatch(op 8)는 차례로 실행, Sleep 지원
+ * switches 에는 프로그램이 바뀔 때마다 그때의 트랜지션을 기록
+ */
+async function fakeObs(password?: string, uiDelayMs = 25) {
+  const scenes = new Set(['CAM 1', 'CAM 2', 'CAM 3', 'CAM 5', 'Jib', 'PPT']);
+  const transitions = [
+    { transitionName: '자르기', transitionKind: 'cut_transition', transitionFixed: true, transitionConfigurable: false },
+    { transitionName: '서서히 사라지기', transitionKind: 'fade_transition', transitionFixed: false, transitionConfigurable: false },
+  ];
+  const state = {
+    program: 'CAM 1',
+    preview: 'CAM 2',
+    studio: true,
+    transition: '서서히 사라지기',
+    requests: [] as Array<{ type: string; data?: any }>,
+    switches: [] as Array<{ scene: string; transition: string }>,
+  };
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => wss.once('listening', r));
   const clients = new Set<WebSocket>();
   const event = (eventType: string, eventData: object) =>
     clients.forEach((c) => c.send(JSON.stringify({ op: 5, d: { eventType, eventIntent: 4, eventData } })));
+
+  // OBS UI 스레드 대기열
+  const ui: Array<() => void> = [];
+  let uiTimer: NodeJS.Timeout | null = null;
+  const flushUi = () => {
+    if (uiTimer) clearTimeout(uiTimer);
+    uiTimer = null;
+    for (const op of ui.splice(0)) op();
+  };
+  const queueUi = (op: () => void) => {
+    ui.push(op);
+    if (!uiTimer) uiTimer = setTimeout(flushUi, uiDelayMs);
+  };
+  const setProgram = (scene: string) => {
+    state.program = scene;
+    state.switches.push({ scene, transition: state.transition });
+    event('CurrentProgramSceneChanged', { sceneName: scene });
+  };
+
+  type Result = { requestStatus: { result: boolean; code: number; comment?: string }; responseData: object };
+  const fail = (code: number, comment: string): Result => ({ requestStatus: { result: false, code, comment }, responseData: {} });
+  const handle = async (type: string, data: any): Promise<Result> => {
+    state.requests.push({ type, data });
+    const ok = (responseData: object = {}): Result => ({ requestStatus: { result: true, code: 100 }, responseData });
+    switch (type) {
+      case 'GetCurrentProgramScene':
+        return ok({ currentProgramSceneName: state.program });
+      case 'GetStudioModeEnabled':
+        return ok({ studioModeEnabled: state.studio });
+      case 'GetCurrentPreviewScene':
+        return state.studio ? ok({ currentPreviewSceneName: state.preview }) : fail(506, 'Studio mode is not active.');
+      case 'GetSceneTransitionList': {
+        const cur = transitions.find((t) => t.transitionName === state.transition)!;
+        return ok({ currentSceneTransitionName: cur.transitionName, currentSceneTransitionKind: cur.transitionKind, transitions });
+      }
+      case 'SetCurrentSceneTransition':
+        if (!transitions.some((t) => t.transitionName === data.transitionName)) return fail(600, 'No transition was found');
+        queueUi(() => (state.transition = data.transitionName));
+        return ok();
+      case 'SetCurrentPreviewScene':
+        if (!state.studio) return fail(506, 'Studio mode is not active.');
+        if (!scenes.has(data.sceneName)) return fail(600, `No source was found by the name of \`${data.sceneName}\`.`);
+        queueUi(() => {
+          state.preview = data.sceneName;
+          event('CurrentPreviewSceneChanged', { sceneName: state.preview });
+        });
+        return ok();
+      case 'SetCurrentProgramScene':
+        if (!scenes.has(data.sceneName)) return fail(600, `No source was found by the name of \`${data.sceneName}\`.`);
+        flushUi(); // 앞서 대기열에 들어간 것부터 처리된 뒤 실행
+        setProgram(data.sceneName);
+        return ok();
+      case 'TriggerStudioModeTransition':
+        if (!state.studio) return fail(506, 'Studio mode is not active.');
+        queueUi(() => setProgram(state.preview));
+        return ok();
+      case 'Sleep':
+        await new Promise((r) => setTimeout(r, data.sleepMillis));
+        return ok();
+      default:
+        return fail(204, 'Unknown request type');
+    }
+  };
+
   wss.on('connection', (ws) => {
     const salt = 'c2FsdA==';
     const challenge = 'Y2hhbGxlbmdl';
     ws.send(JSON.stringify({ op: 0, d: { obsWebSocketVersion: '5.5.2', rpcVersion: 1, ...(password ? { authentication: { salt, challenge } } : {}) } }));
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       const { op, d } = JSON.parse(raw.toString());
       if (op === 1) {
         if (password && d.authentication !== obsAuth(password, salt, challenge)) return ws.close(4009, 'Authentication failed.');
@@ -143,49 +226,24 @@ async function fakeObs(password?: string) {
         ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }));
         return;
       }
-      if (op !== 6) return;
-      state.requests.push({ type: d.requestType, data: d.requestData });
-      let responseData: object = {};
-      let ok = true;
-      switch (d.requestType) {
-        case 'GetCurrentProgramScene':
-          responseData = { currentProgramSceneName: state.program };
-          break;
-        case 'GetStudioModeEnabled':
-          responseData = { studioModeEnabled: state.studio };
-          break;
-        case 'GetCurrentPreviewScene':
-          if (!state.studio) ok = false;
-          else responseData = { currentPreviewSceneName: state.preview };
-          break;
-        case 'SetCurrentPreviewScene':
-          state.preview = d.requestData.sceneName;
-          event('CurrentPreviewSceneChanged', { sceneName: state.preview });
-          break;
-        case 'SetCurrentProgramScene':
-          if (d.requestData.sceneName === 'NOPE') ok = false;
-          else {
-            state.program = d.requestData.sceneName;
-            event('CurrentProgramSceneChanged', { sceneName: state.program });
-          }
-          break;
-        case 'TriggerStudioModeTransition':
-          [state.program, state.preview] = [state.preview, state.program];
-          event('CurrentProgramSceneChanged', { sceneName: state.program });
-          event('CurrentPreviewSceneChanged', { sceneName: state.preview });
-          break;
+      if (op === 6) {
+        const r = await handle(d.requestType, d.requestData);
+        ws.send(JSON.stringify({ op: 7, d: { requestType: d.requestType, requestId: d.requestId, ...r } }));
+        return;
       }
-      ws.send(
-        JSON.stringify({
-          op: 7,
-          d: { requestType: d.requestType, requestId: d.requestId, requestStatus: ok ? { result: true, code: 100 } : { result: false, code: 600, comment: 'No source was found' }, responseData },
-        }),
-      );
+      if (op === 8) {
+        const results = [];
+        for (const q of d.requests) results.push({ requestType: q.requestType, ...(await handle(q.requestType, q.requestData)) });
+        ws.send(JSON.stringify({ op: 9, d: { requestId: d.requestId, results } }));
+      }
     });
   });
   const port = (wss.address() as AddressInfo).port;
-  cleanups.push(() => new Promise((r) => wss.close(r)));
-  return { port, state, event, wss };
+  cleanups.push(() => {
+    flushUi();
+    return new Promise((r) => wss.close(r));
+  });
+  return { port, state, event, wss, flushUi };
 }
 
 describe('OBS', () => {
@@ -195,7 +253,7 @@ describe('OBS', () => {
     expect(obsAuth('pw', 'salt', 'ch')).toBe(createHash('sha256').update(secret + 'ch').digest('base64'));
   });
 
-  it('비밀번호 인증 → 장면을 CAM 으로, 스튜디오 모드 컷·AUTO', async () => {
+  it('스튜디오 모드: 미리보기 지정 직후 컷 → 지정한 카메라가 나감 (OBS 가 미리보기를 늦게 바꿔도)', async () => {
     const fake = await fakeObs('secret');
     const obs = new ObsAdapter({ host: '127.0.0.1', port: fake.port, password: 'secret', camScenes: ['CAM 1', 'CAM 2', 'Jib'] });
     cleanups.push(() => obs.disconnect());
@@ -203,18 +261,27 @@ describe('OBS', () => {
     expect(obs.status()).toMatchObject({ mode: 'obs', connected: true, programInput: 1, previewInput: 2, onAirInputs: [1] });
     expect(obs.status().model).toContain('스튜디오 모드');
 
+    // 시험 컷·큐 컷과 같은 순서: setPreview → 바로 cut (미리보기 이벤트를 기다리지 않음)
     await obs.setPreview(3);
-    await until(() => obs.status().previewInput === 3);
     await obs.cut();
+    expect(fake.state.program).toBe('Jib');
+    expect(fake.state.switches.at(-1)).toEqual({ scene: 'Jib', transition: '자르기' }); // 컷 = 즉시
+    await until(() => fake.state.transition === '서서히 사라지기'); // OBS 트랜지션은 원래대로
     await until(() => obs.status().programInput === 3);
-    expect(fake.state.requests.map((r) => r.type)).toEqual(
-      expect.arrayContaining(['SetCurrentPreviewScene', 'SetCurrentProgramScene']),
-    );
 
+    // 연달아 여러 카메라 (앞 컷의 "트랜지션 원래대로" 가 OBS 줄에 남아 있어도 매번 즉시 컷)
+    for (const cam of [1, 2, 3, 1]) {
+      await obs.setPreview(cam);
+      await obs.cut();
+      expect(fake.state.switches.at(-1)).toEqual({ scene: ['CAM 1', 'CAM 2', 'Jib'][cam - 1], transition: '자르기' });
+    }
+    await until(() => fake.state.transition === '서서히 사라지기');
+
+    // AUTO = OBS 에서 고른 트랜지션 그대로
     await obs.setPreview(2);
     await obs.autoTransition();
+    expect(fake.state.switches.at(-1)).toEqual({ scene: 'CAM 2', transition: '서서히 사라지기' });
     await until(() => obs.status().programInput === 2);
-    expect(fake.state.requests.some((r) => r.type === 'TriggerStudioModeTransition')).toBe(true);
 
     // 운영자가 OBS 에서 PPT 장면으로 전환 → 카메라 아님
     fake.event('CurrentProgramSceneChanged', { sceneName: 'PPT' });
@@ -222,7 +289,18 @@ describe('OBS', () => {
     expect(obs.status().onAirInputs).toEqual([]);
   });
 
-  it('스튜디오 모드 꺼짐: setPreview 는 기억만, 컷 = 프로그램 장면 변경', async () => {
+  it('현재 트랜지션이 이미 자르기면 장면만 바꿈, setPreview 없는 컷은 OBS 미리보기 장면', async () => {
+    const fake = await fakeObs();
+    fake.state.transition = '자르기';
+    const obs = new ObsAdapter({ host: '127.0.0.1', port: fake.port, camScenes: ['CAM 1', 'CAM 2', 'Jib'] });
+    cleanups.push(() => obs.disconnect());
+    await obs.connect();
+    await obs.cut(); // 미리보기 = CAM 2
+    expect(fake.state.program).toBe('CAM 2');
+    expect(fake.state.requests.some((r) => r.type === 'SetCurrentSceneTransition')).toBe(false);
+  });
+
+  it('스튜디오 모드 꺼짐: setPreview 는 기억만, 컷 = 즉시 · AUTO = OBS 트랜지션', async () => {
     const fake = await fakeObs();
     fake.state.studio = false;
     const obs = new ObsAdapter({ host: '127.0.0.1', port: fake.port, camScenes: ['CAM 1', 'CAM 2'] });
@@ -233,8 +311,29 @@ describe('OBS', () => {
     expect(obs.status().previewInput).toBe(2);
     expect(fake.state.requests.some((r) => r.type === 'SetCurrentPreviewScene')).toBe(false);
     await obs.autoTransition();
+    expect(fake.state.switches.at(-1)).toEqual({ scene: 'CAM 2', transition: '서서히 사라지기' });
+    await until(() => obs.status().programInput === 2 && obs.status().previewInput === null);
+    await obs.setPreview(1);
+    await obs.cut();
+    expect(fake.state.switches.at(-1)).toEqual({ scene: 'CAM 1', transition: '자르기' });
+    await until(() => fake.state.transition === '서서히 사라지기');
+    await expect(obs.cut()).rejects.toThrow('지정되지 않음'); // 다음 카메라 없음
+  });
+
+  it('DSK·매크로 큐: 카메라만 전환하고 "건너뜀" 안내 (실패 아님)', async () => {
+    const fake = await fakeObs();
+    const obs = new ObsAdapter({ host: '127.0.0.1', port: fake.port, camScenes: ['CAM 1', 'CAM 2'] });
+    cleanups.push(() => obs.disconnect());
+    await obs.connect();
+    const notice = await executeAtemAction(obs, 2, { kind: 'dsk', keyer: 1, onAir: true });
+    expect(notice).toMatch(/OBS 에는 DSK 가 없어 DSK 1 켜기는 건너뜀/);
+    expect(fake.state.program).toBe('CAM 2');
     await until(() => obs.status().programInput === 2);
-    expect(fake.state.requests.at(-1)).toEqual({ type: 'SetCurrentProgramScene', data: { sceneName: 'CAM 2' } });
+    // 이미 그 카메라면 컷 없이 안내만
+    const before = fake.state.switches.length;
+    expect(await executeAtemAction(obs, 2, { kind: 'macro', index: 3 })).toMatch(/매크로 3/);
+    expect(fake.state.switches.length).toBe(before);
+    expect(await executeAtemAction(obs, 1, { kind: 'cut' })).toBeNull();
   });
 
   it('비밀번호 틀림 / 없음 → 알아볼 수 있는 오류', async () => {
@@ -247,16 +346,20 @@ describe('OBS', () => {
     await expect(none.connect()).rejects.toThrow('OBS_PASSWORD');
   });
 
-  it('OBS 오류 응답은 명령 실패로', async () => {
+  it('OBS 오류 응답은 명령 실패로 (트랜지션은 원래대로)', async () => {
     const fake = await fakeObs();
     const obs = new ObsAdapter({ host: '127.0.0.1', port: fake.port, camScenes: ['CAM 1', 'NOPE'] });
     cleanups.push(() => obs.disconnect());
     await obs.connect();
+    await expect(obs.setPreview(2)).rejects.toThrow('No source was found'); // 스튜디오 모드: 미리보기 지정부터 실패
+    expect(fake.state.program).toBe('CAM 1');
     fake.state.studio = false;
     fake.event('StudioModeStateChanged', { studioModeEnabled: false });
     await until(() => !obs.status().model?.includes('스튜디오'));
     await obs.setPreview(2);
     await expect(obs.cut()).rejects.toThrow('No source was found');
+    await until(() => fake.state.transition === '서서히 사라지기');
+    expect(fake.state.program).toBe('CAM 1');
   });
 });
 
