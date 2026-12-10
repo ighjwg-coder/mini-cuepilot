@@ -975,3 +975,48 @@ kbd {
 .update-offer {
   margin-top: 6px;
 }
+
+/* 폰 앱 업데이트 알림 (큐 화면·방송실 인터컴 — 아래쪽에 떠 있음) */
+.app-update {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #0f1b2e;
+  border: 1px solid #3b82f6;
+  color: #e8ebef;
+  font-size: 15px;
+  line-height: 1.35;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.app-update > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.app-update-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.app-update button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.app-update button.primary {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+}
+.app-update-err {
+  color: #fca5a5;
+}

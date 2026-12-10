@@ -16,3 +16,6 @@ conti-rules.json
 
 # NDI SDK (빌드할 때 android/scripts/fetch-ndi-sdk.sh 로 받음, 저장소에 넣지 않음)
 android/ndi-sdk/
+
+# 개발 중 폰 앱 시험용으로 저장소 루트에 둔 APK (서버가 /app 으로 제공)
+/camcue.apk

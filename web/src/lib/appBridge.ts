@@ -29,6 +29,12 @@ interface CamCueAppBridge {
   intercomSpeaker?(on: boolean): void;
   /** 상태 JSON (AppIntercomState) */
   intercomState?(): string;
+  // ── 앱 자체 업데이트 (v0.1.7 앱부터) ──
+  hasAppUpdate?(): boolean;
+  /** 캠큐 PC 의 /app 에서 받아 설치 시작 (version = 서버 버전) → 상태 JSON */
+  appUpdateStart?(version: string): string;
+  /** 상태 JSON (AppUpdateState) */
+  appUpdateState?(): string;
 }
 
 const bridge = (globalThis as { CamCueApp?: CamCueAppBridge }).CamCueApp;
@@ -187,5 +193,48 @@ export function appIntercomSpeaker(on: boolean) {
     bridge?.intercomSpeaker?.(on);
   } catch {
     // 무시
+  }
+}
+
+// ── 앱 자체 업데이트 (v0.1.7 앱부터) ──
+export interface AppUpdateState {
+  /** idle · permission(설치 허용 설정 화면) · downloading · installing · confirm(시스템 확인 창) · error */
+  phase: 'idle' | 'permission' | 'downloading' | 'installing' | 'confirm' | 'error';
+  received: number;
+  total: number;
+  error: string | null;
+  target: string | null;
+}
+
+/** 이 앱이 스스로 업데이트할 수 있는가 (v0.1.7 앱부터) */
+export function canAppUpdate(): boolean {
+  try {
+    return bridge?.hasAppUpdate?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+const parseUpdate = (raw: string | undefined): AppUpdateState | null => {
+  try {
+    return raw ? (JSON.parse(raw) as AppUpdateState) : null;
+  } catch {
+    return null;
+  }
+};
+
+export function appUpdateStart(version: string): AppUpdateState | null {
+  try {
+    return parseUpdate(bridge?.appUpdateStart?.(version));
+  } catch (err) {
+    return { phase: 'error', received: 0, total: 0, error: String((err as Error)?.message ?? err), target: version };
+  }
+}
+
+export function appUpdateState(): AppUpdateState | null {
+  try {
+    return parseUpdate(bridge?.appUpdateState?.());
+  } catch {
+    return null;
   }
 }
