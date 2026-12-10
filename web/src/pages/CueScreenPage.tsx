@@ -264,10 +264,12 @@ function CueScreen({ camera }: { camera: number }) {
       <div className={`cs cs-simple cs-simple-${look} ${look === 'onair' && estimated ? 'cs-simple-est' : ''}`} style={style}>
         <header className="cs-header cs-simple-top">
           <span className="cs-simple-label">CAM {camera}</span>
-          {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
-          {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
-          {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
-          <span className="cs-spacer" />
+          {/* 표시들은 이 칸 안에서만 줄바꿈 — CAM 번호·오른쪽 버튼은 한 줄 유지 */}
+          <span className="cs-tags">
+            {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
+            {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
+            {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
+          </span>
           <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
           {icButton}
           {pgmButton}
@@ -334,11 +336,13 @@ function CueScreen({ camera }: { camera: number }) {
 
       <header className="cs-header">
         <span className="cs-cam">CAM {camera}</span>
-        {showPvw && <span className="cs-pvw-tag">PVW</span>}
-        {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
-        {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
-        {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
-        <span className="cs-spacer" />
+        {/* 표시들은 이 칸 안에서만 줄바꿈 — CAM 번호·오른쪽 버튼은 한 줄 유지 */}
+        <span className="cs-tags">
+          {showPvw && <span className="cs-pvw-tag">PVW</span>}
+          {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
+          {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
+          {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
+        </span>
         {state?.held && <span className="cs-hold">HOLD</span>}
         <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
         {icButton}
