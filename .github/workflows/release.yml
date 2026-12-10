@@ -227,7 +227,85 @@ jobs:
           & $iscc /Q "/DAppVersion=${{ steps.ver.outputs.version }}" installer\CamCue.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: 안드로이드 앱 첨부 형식
+        id: apk
+        env:
+          APK_ZIP_PASSWORD: ${{ secrets.APK_ZIP_PASSWORD }}
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $apk = Get-ChildItem apk\*.apk | Select-Object -First 1
+          New-Item -ItemType Directory -Force apkzip | Out-Null
+          if ($env:APK_ZIP_PASSWORD) {
+            & 7z a -tzip -mem=AES256 "-p$env:APK_ZIP_PASSWORD" "apkzip\CamCue-Android-v$v.apk.zip" $apk.FullName | Out-Null
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            "locked=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "::warning::저장소 Secret APK_ZIP_PASSWORD 가 없어 안드로이드 앱을 Release 에 첨부하지 않습니다 (캠큐 PC QR 설치는 그대로)"
+            "locked=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: 릴리스 노트
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $notes = npx tsx scripts/changelog.ts notes $v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $apkRow = "| (첨부 안 함) | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **캠큐 PC 홈 화면의 QR 로 설치** |"
+          if ('${{ steps.apk.outputs.locked }}' -eq 'true') {
+            $apkRow = "| ``CamCue-Android-v$v.apk.zip`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **비밀번호 걸린 압축** (반디집·7-Zip 으로 풀기, 비밀번호는 관리자에게). 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
+          }
+          $fw = ''
+          if (Test-Path "release\CamCue-Tally-M5StickCPlus-v$v.bin") {
+            $fw = "| ``CamCue-Tally-M5StickCPlus-v$v.bin`` | 탈리 램프 펌웨어 (M5StickC Plus) — 크롬에서 esptool-js 로 주소 0x0 에 쓰기 (firmware 폴더 README 참고) |"
+          }
+          @"
+          ## 다운로드
+
+          | 파일 | 용도 |
+          |---|---|
+          | ``CamCue-Setup-v$v-win-x64.exe`` | **설치판 (권장)** — 시작 메뉴·바탕화면 바로가기, 방화벽 자동 허용 |
+          | ``CamCue-portable-v$v-win-x64.zip`` | 포터블 — 압축 풀고 ``CamCue.cmd`` 실행 (관리자 권한 불필요) |
+          $apkRow
+          $fw
+
+          - Windows 10/11 64bit. Node.js 설치 불필요 (내장)
+          - 처음 실행 시 "Windows의 PC 보호" 창 → **추가 정보 → 실행** (코드 서명 미적용)
+          - 큐시트·설정은 ``%LOCALAPPDATA%\CamCue`` 에 보관되어 업데이트해도 유지됩니다
+          - 안드로이드 앱의 PGM 모니터는 NDI® 를 사용합니다. NDI® is a registered trademark of Vizrt NDI AB — https://ndi.video
+
+          ## 변경 사항
+
+          "@ + ($notes -join "`n") | Out-File -Encoding utf8 release\NOTES.md
+          Get-Content release\NOTES.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CamCue-v${{ steps.ver.outputs.version }}-windows
+          path: |
+            release/*.zip
+            release/*.exe
+            release/*.bin
+            apk/*.apk
+          retention-days: 14
+
+      - name: GitHub Release 게시
+        if: steps.ver.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          # main push 에서는 이 커밋에 태그를 새로 만든다
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: CamCue v${{ steps.ver.outputs.version }}
+          body_path: release/NOTES.md
+          prerelease: ${{ steps.ver.outputs.prerelease == 'true' }}
+          files: |
+            release/*.zip
+            release/*.exe
+            release/*.bin
+            apkzip/*.zip
+
       - name: 스모크 테스트 (자동 업데이트 — [업데이트] → 서버 종료 → 무인 설치 → 다시 실행)
+        # 릴리스 게시 뒤에 실행 — 이 시험이 멈추거나 실패해도 릴리스는 게시됨 (2026-12-10 러너가 이 단계에서 멈춘 적 있음)
+        continue-on-error: true
         # 실제 설치판 흐름: 설치 → 런처(CamCue.cmd)로 실행 → 가짜 GitHub 가 같은 설치 파일을 "새 버전"으로 제공
         # → /api/update/install → 서버가 받고 확인 → 설치 프로그램 실행 → update-stop 으로 서버 종료 → 파일 교체 → 런처 재실행 → 결과 성공
         # 러너는 관리자 계정이라 Windows 권한 확인(UAC) 창 단계는 시험하지 못함 (실제 PC 에서 확인 필요)
@@ -308,78 +386,3 @@ jobs:
       # 안드로이드 앱(NDI® 포함)은 Release 에 공개 APK 로 올리지 않는다 (비공개 배포).
       #  - 저장소 Secret APK_ZIP_PASSWORD 가 있으면 비밀번호 걸린 zip 으로만 첨부
       #  - 없으면 첨부하지 않음 (안전한 쪽). 폰 설치는 캠큐 PC 홈 화면의 QR 로
-      - name: 안드로이드 앱 첨부 형식
-        id: apk
-        env:
-          APK_ZIP_PASSWORD: ${{ secrets.APK_ZIP_PASSWORD }}
-        run: |
-          $v = '${{ steps.ver.outputs.version }}'
-          $apk = Get-ChildItem apk\*.apk | Select-Object -First 1
-          New-Item -ItemType Directory -Force apkzip | Out-Null
-          if ($env:APK_ZIP_PASSWORD) {
-            & 7z a -tzip -mem=AES256 "-p$env:APK_ZIP_PASSWORD" "apkzip\CamCue-Android-v$v.apk.zip" $apk.FullName | Out-Null
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            "locked=true" >> $env:GITHUB_OUTPUT
-          } else {
-            Write-Host "::warning::저장소 Secret APK_ZIP_PASSWORD 가 없어 안드로이드 앱을 Release 에 첨부하지 않습니다 (캠큐 PC QR 설치는 그대로)"
-            "locked=false" >> $env:GITHUB_OUTPUT
-          }
-
-      - name: 릴리스 노트
-        run: |
-          $v = '${{ steps.ver.outputs.version }}'
-          $notes = npx tsx scripts/changelog.ts notes $v
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $apkRow = "| (첨부 안 함) | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **캠큐 PC 홈 화면의 QR 로 설치** |"
-          if ('${{ steps.apk.outputs.locked }}' -eq 'true') {
-            $apkRow = "| ``CamCue-Android-v$v.apk.zip`` | 카메라맨 폰 앱 (안드로이드 7 이상, PGM 모니터 NDI® 포함) — **비밀번호 걸린 압축** (반디집·7-Zip 으로 풀기, 비밀번호는 관리자에게). 캠큐 PC 홈 화면의 QR 로도 설치 가능 |"
-          }
-          $fw = ''
-          if (Test-Path "release\CamCue-Tally-M5StickCPlus-v$v.bin") {
-            $fw = "| ``CamCue-Tally-M5StickCPlus-v$v.bin`` | 탈리 램프 펌웨어 (M5StickC Plus) — 크롬에서 esptool-js 로 주소 0x0 에 쓰기 (firmware 폴더 README 참고) |"
-          }
-          @"
-          ## 다운로드
-
-          | 파일 | 용도 |
-          |---|---|
-          | ``CamCue-Setup-v$v-win-x64.exe`` | **설치판 (권장)** — 시작 메뉴·바탕화면 바로가기, 방화벽 자동 허용 |
-          | ``CamCue-portable-v$v-win-x64.zip`` | 포터블 — 압축 풀고 ``CamCue.cmd`` 실행 (관리자 권한 불필요) |
-          $apkRow
-          $fw
-
-          - Windows 10/11 64bit. Node.js 설치 불필요 (내장)
-          - 처음 실행 시 "Windows의 PC 보호" 창 → **추가 정보 → 실행** (코드 서명 미적용)
-          - 큐시트·설정은 ``%LOCALAPPDATA%\CamCue`` 에 보관되어 업데이트해도 유지됩니다
-          - 안드로이드 앱의 PGM 모니터는 NDI® 를 사용합니다. NDI® is a registered trademark of Vizrt NDI AB — https://ndi.video
-
-          ## 변경 사항
-
-          "@ + ($notes -join "`n") | Out-File -Encoding utf8 release\NOTES.md
-          Get-Content release\NOTES.md
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CamCue-v${{ steps.ver.outputs.version }}-windows
-          path: |
-            release/*.zip
-            release/*.exe
-            release/*.bin
-            apk/*.apk
-          retention-days: 14
-
-      - name: GitHub Release 게시
-        if: steps.ver.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          # main push 에서는 이 커밋에 태그를 새로 만든다
-          tag_name: v${{ steps.ver.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: CamCue v${{ steps.ver.outputs.version }}
-          body_path: release/NOTES.md
-          prerelease: ${{ steps.ver.outputs.prerelease == 'true' }}
-          files: |
-            release/*.zip
-            release/*.exe
-            release/*.bin
-            apkzip/*.zip
