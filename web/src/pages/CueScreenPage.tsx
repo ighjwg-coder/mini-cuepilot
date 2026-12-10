@@ -563,7 +563,7 @@ function SettingsPanel({
             ['25', '25%'],
           ]}
           onChange={(v) => set({ brightness: Number(v) })}
-          help="어두운 예배당에서는 낮추세요"
+          help="어두운 공간에서는 낮추세요"
         />
         <Choice
           label="ON AIR 깜빡임"
