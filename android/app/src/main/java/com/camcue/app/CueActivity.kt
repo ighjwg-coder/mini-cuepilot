@@ -1,11 +1,14 @@
 package com.camcue.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -27,6 +30,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * CueScreen 전체 화면. 서버의 /cam/N 웹 화면을 그대로 띄우고, 앱이 하는 일:
@@ -36,6 +41,8 @@ import android.widget.Toast
  *  - 화면 방향 고정 (웹 화면 설정에서 선택), 뒤로 가기는 두 번 눌러야 닫힘
  *  - PGM 모니터 (NDI®): 큐 화면 위쪽 [PGM] 버튼(웹 화면이 window.CamCueApp 으로 부름)으로 OBS 등의 NDI 영상을
  *    위(가로면 왼쪽)에 띄움. 이 기능이 없는 예전 캠큐 PC 에 붙으면 오른쪽 아래에 앱 자체 [PGM] 버튼(길게 누르면 소스 설정)
+ *  - 인터컴: 웹 화면의 🎧 (window.CamCueApp.intercom*) → 마이크 권한 확인 후 IntercomService 시작. 큐 화면을 닫으면 함께 꺼짐
+ *  - 카메라 번호 0 = 방송실: /intercom 화면 (인터컴만)
  */
 class CueActivity : Activity() {
     companion object {
@@ -44,6 +51,7 @@ class CueActivity : Activity() {
         const val EXTRA_PROTO = "proto"
         const val EXTRA_CAMERA = "camera"
         private const val HEALTH_MS = 4000L
+        private const val REQ_INTERCOM = 42
     }
 
     private lateinit var web: WebView
@@ -61,6 +69,8 @@ class CueActivity : Activity() {
     private var stopped = false
     private var checking = false
     private var lastBack = 0L
+    /** 인터컴 마이크 권한을 묻는 중 */
+    @Volatile private var icAsking = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,8 +121,8 @@ class CueActivity : Activity() {
             addView(split, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             // FrameLayout 자체의 overlay 속성과 이름이 겹치므로 명시
             addView(this@CueActivity.overlay, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-            // PGM 모니터 버튼 (NDI 라이브러리가 들어 있는 APK 에서만)
-            if (NdiNative.available) {
+            // PGM 모니터 버튼 (NDI 라이브러리가 들어 있는 APK 에서만, 방송실 인터컴 화면은 제외)
+            if (NdiNative.available && camera > 0) {
                 val b = Ui.text(this@CueActivity, "PGM", 13f, Color.WHITE, bold = true).apply {
                     gravity = Gravity.CENTER
                     alpha = 0.55f
@@ -178,7 +188,7 @@ class CueActivity : Activity() {
         layoutSplit()
     }
 
-    private fun url() = "$proto://$host:$port/cam/$camera"
+    private fun url() = if (camera == 0) "$proto://$host:$port/intercom" else "$proto://$host:$port/cam/$camera"
 
     // 생방송 중 손이 스쳐 큐 화면이 닫히지 않도록 2초 안에 두 번 눌러야 닫는다
     @Deprecated("Deprecated in Java")
@@ -211,6 +221,8 @@ class CueActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // 큐 화면을 닫으면(뒤로 두 번) 인터컴도 끔 — 화면이 꺼지거나 다른 앱으로 가는 건 계속
+        if (isFinishing) IntercomService.stop(this)
         main.removeCallbacksAndMessages(null)
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
@@ -282,6 +294,7 @@ class CueActivity : Activity() {
                     hideOverlay()
                     web.loadUrl(url())
                     monitor?.setServer(host, port, proto, camera)
+                    Intercom.engine?.setServer(host, port, proto)
                     main.postDelayed(healthLoop, HEALTH_MS)
                 } else {
                     showOverlay("캠큐 서버를 찾지 못했습니다\nPC 의 캠큐 실행·Wi-Fi 를 확인하세요\n\n5초 후 다시 찾습니다 (누르면 바로)")
@@ -298,6 +311,82 @@ class CueActivity : Activity() {
 
     private fun hideOverlay() {
         overlay.visibility = View.GONE
+    }
+
+    // ── 인터컴 ──
+    private fun icPermission(): String = when {
+        icAsking -> "asking"
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> "granted"
+        else -> "denied"
+    }
+
+    /** "ok" · "permission"(권한 묻는 중) · "error:메시지" */
+    private fun intercomStart(): String {
+        if (Intercom.engine != null || Intercom.starting) return "ok"
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            icAsking = true
+            val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            // 켜짐 알림 (안드로이드 13+). 거절해도 인터컴은 동작, 알림만 안 보임
+            if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+            runOnUiThread { requestPermissions(perms.toTypedArray(), REQ_INTERCOM) }
+            return "permission"
+        }
+        Intercom.starting = true
+        runOnUiThread { launchIntercom() }
+        return "ok"
+    }
+
+    private fun launchIntercom() {
+        try {
+            IntercomService.start(this, host, port, proto, camera)
+            // 볼륨 버튼 = 인터컴(통화) 소리 크기
+            volumeControlStream = AudioManager.STREAM_VOICE_CALL
+        } catch (e: Exception) {
+            Intercom.starting = false
+            Toast.makeText(this, "인터컴을 켤 수 없습니다: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun intercomStop() {
+        IntercomService.stop(this)
+        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_INTERCOM) return
+        icAsking = false
+        val i = permissions.indexOf(Manifest.permission.RECORD_AUDIO)
+        if (i >= 0 && grantResults.getOrNull(i) == PackageManager.PERMISSION_GRANTED) {
+            Intercom.starting = true
+            launchIntercom()
+        } else {
+            Toast.makeText(this, "마이크 권한이 없어 인터컴을 켤 수 없습니다\n설정 → 애플리케이션 → 캠큐 → 권한 → 마이크 허용", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 웹 화면용 상태 JSON (AppIntercomState) */
+    private fun intercomState(): String {
+        val perm = icPermission()
+        Intercom.engine?.let { return it.stateJson(perm) }
+        return JSONObject()
+            .put("on", Intercom.starting)
+            .put("joined", false)
+            .put("id", JSONObject.NULL)
+            .put("connected", false)
+            .put("talk", "off")
+            .put("sending", false)
+            .put("route", "starting")
+            .put("routeName", JSONObject.NULL)
+            .put("speakerAllowed", false)
+            .put("hearing", JSONArray())
+            .put("hearingPrivate", false)
+            .put("levelDb", -100)
+            .put("delayMs", JitterMixer.DELAY_MIN_MS)
+            .put("rttMs", JSONObject.NULL)
+            .put("permission", perm)
+            .put("error", JSONObject.NULL)
+            .toString()
     }
 
     /** 웹 화면(CueScreen)에서 window.CamCueApp 으로 부르는 기능 (웹 쪽: web/src/lib/appBridge.ts) */
@@ -327,6 +416,33 @@ class CueActivity : Activity() {
         fun pgmButtonShown() {
             ctx.runOnUiThread { ctx.monitorButton?.visibility = View.GONE }
         }
+
+        // ── 인터컴 (v0.1.6 앱부터) ──
+        @JavascriptInterface
+        fun hasIntercom(): Boolean = true
+
+        @JavascriptInterface
+        fun intercomStart(): String = ctx.intercomStart()
+
+        @JavascriptInterface
+        fun intercomStop() {
+            ctx.runOnUiThread { ctx.intercomStop() }
+        }
+
+        /** off · hold(0.5초마다 다시 불러야 유지) · latch, target 0 = 전체 */
+        @JavascriptInterface
+        fun intercomTalk(mode: String, target: Int) {
+            Intercom.engine?.setTalk(mode, target)
+        }
+
+        /** 이어폰이 없을 때 스피커로 듣기 */
+        @JavascriptInterface
+        fun intercomSpeaker(on: Boolean) {
+            ctx.runOnUiThread { Intercom.engine?.let { it.router.setSpeakerAllowed(on) } }
+        }
+
+        @JavascriptInterface
+        fun intercomState(): String = ctx.intercomState()
 
         @JavascriptInterface
         fun vibrate(pattern: String) {

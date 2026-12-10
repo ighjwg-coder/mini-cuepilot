@@ -165,6 +165,15 @@ kbd {
 .topbar nav a.active {
   color: var(--text);
 }
+/* 행사 제목: 공간이 모자라면 상단이 두 줄로 넘어가는 대신 말줄임 (기준 폭 80px 까지 줄어듦) */
+.topbar-title {
+  flex: 1 1 80px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
 
 /* ───────── 홈 ───────── */
 .home {
@@ -632,4 +641,262 @@ kbd {
 .runsheet .cue-row {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* ───────── 인터컴 (방송실 PC 화면 · 방송실 폰 앱) ───────── */
+/* 말하기 색: 청록 — 빨강(ON AIR)·초록(PVW)·노랑/주황(임박)과 겹치지 않게 */
+.ic-panel {
+  margin: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ic-panel.compact {
+  margin: 10px;
+  padding: 10px;
+  gap: 8px;
+  font-size: 13px;
+}
+.ic-panel.talking {
+  border-color: #14b8a6;
+  box-shadow: inset 0 0 0 1px #14b8a6;
+}
+.ic-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ic-dot.ok {
+  color: var(--pvw);
+}
+.ic-dot.bad {
+  color: var(--hold);
+}
+.ic-small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.ic-start {
+  padding: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ic-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ic-help code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+.ic-warn {
+  padding: 8px 10px;
+  border: 1px solid #a16207;
+  border-radius: 8px;
+  background: #3b2a0b;
+  color: #fde68a;
+  font-size: 13px;
+}
+.ic-hearing {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 600;
+}
+.ic-hearing.on {
+  background: #134e4a;
+  color: #ccfbf1;
+}
+.ic-targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ic-targets button {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.ic-targets button.on {
+  border-color: #14b8a6;
+  background: #0f766e;
+  color: #fff;
+}
+.ic-ptt {
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px solid #4b5563;
+  background: #1f2937;
+  font-size: 18px;
+  font-weight: 800;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ic-ptt small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.ic-ptt.on {
+  border-color: #2dd4bf;
+  background: #0f766e;
+  color: #fff;
+}
+.ic-ptt.latched {
+  background: #115e59;
+}
+.ic-panel.compact .ic-ptt {
+  min-height: 60px;
+  font-size: 16px;
+}
+.ic-ptt.big {
+  min-height: 34vh;
+  font-size: 24px;
+}
+.ic-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ic-meter {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+.ic-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--pvw);
+  transition: width 0.08s linear;
+}
+.ic-meter.open .ic-meter-fill {
+  background: #2dd4bf;
+}
+.ic-meter-thr {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--hold);
+}
+.ic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ic-row input[type='range'] {
+  flex: 1;
+  min-width: 120px;
+}
+.ic-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.ic-on {
+  color: #2dd4bf;
+  font-weight: 700;
+}
+.ic-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.ic-member {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}
+.ic-member.talking {
+  border-color: #14b8a6;
+  background: #134e4a;
+  color: #fff;
+}
+.ic-member.me {
+  border-style: dashed;
+}
+.ic-settings summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ic-settings[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ic-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.ic-route.bad {
+  color: #fca5a5;
+}
+.ic-page-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ic-page-main .ic-panel {
+  margin: 0;
+}
+.ic-page.app {
+  min-height: 100vh;
+  padding: 12px;
+  background: #000;
+}
+.ic-page.app .ic-panel {
+  min-height: calc(100vh - 24px);
+  margin: 0;
+  font-size: 16px;
+}
+.ic-guide {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ic-guide h3 {
+  margin: 8px 0;
+  color: var(--text);
+  font-size: 15px;
+}
+.topbar nav a.ic-nav.on {
+  color: #2dd4bf;
+}
+.topbar nav a.ic-nav.talking {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #0f766e;
+  color: #fff;
 }

@@ -18,6 +18,17 @@ interface CamCueAppBridge {
   pgmSettings?(): void;
   /** 웹 화면이 [PGM] 버튼을 그렸다고 알림 (앱 자체 버튼을 숨김) */
   pgmButtonShown?(): void;
+  // ── 인터컴 (v0.1.6 앱부터) ──
+  hasIntercom?(): boolean;
+  /** 켜기 → "ok" · "permission"(권한 묻는 중) · "error:메시지" */
+  intercomStart?(): string;
+  intercomStop?(): void;
+  /** 말하기: off · hold(누르는 동안 — 0.5초마다 다시 불러야 유지) · latch(켜 둠). target 0 = 전체 */
+  intercomTalk?(mode: string, target: number): void;
+  /** 이어폰이 없을 때 스피커로 듣기 허용 */
+  intercomSpeaker?(on: boolean): void;
+  /** 상태 JSON (AppIntercomState) */
+  intercomState?(): string;
 }
 
 const bridge = (globalThis as { CamCueApp?: CamCueAppBridge }).CamCueApp;
@@ -97,6 +108,83 @@ export function openPgmSettings() {
 export function notifyPgmButton() {
   try {
     bridge?.pgmButtonShown?.();
+  } catch {
+    // 무시
+  }
+}
+
+// ── 인터컴 (안드로이드 앱의 네이티브 오디오, v0.1.6 앱부터) ──
+export interface AppIntercomState {
+  /** 켜짐 (서비스 실행 중) */
+  on: boolean;
+  /** 서버에 참여함 */
+  joined: boolean;
+  /** 서버가 준 내 참여자 번호 */
+  id: number | null;
+  /** 서버 응답이 최근에 옴 */
+  connected: boolean;
+  talk: 'off' | 'hold' | 'latch';
+  /** 지금 보내는 중 */
+  sending: boolean;
+  /** 소리 경로: bt 블루투스 · wired 유선 · usb · speaker 스피커(허용 시) · none 이어폰 없음(소리 끔) */
+  route: 'bt' | 'wired' | 'usb' | 'speaker' | 'none' | 'starting';
+  routeName: string | null;
+  speakerAllowed: boolean;
+  /** 듣고 있는 사람 (참여자 id) */
+  hearing: number[];
+  hearingPrivate: boolean;
+  levelDb: number;
+  delayMs: number;
+  rttMs: number | null;
+  /** 마이크 권한: granted · denied · asking */
+  permission: 'granted' | 'denied' | 'asking';
+  error: string | null;
+}
+
+export function canIntercom(): boolean {
+  try {
+    return bridge?.hasIntercom?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export function appIntercomState(): AppIntercomState | null {
+  try {
+    const raw = bridge?.intercomState?.();
+    return raw ? (JSON.parse(raw) as AppIntercomState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function appIntercomStart(): string {
+  try {
+    return bridge?.intercomStart?.() ?? 'error:앱이 인터컴을 지원하지 않습니다';
+  } catch (err) {
+    return `error:${(err as Error)?.message ?? err}`;
+  }
+}
+
+export function appIntercomStop() {
+  try {
+    bridge?.intercomStop?.();
+  } catch {
+    // 무시
+  }
+}
+
+export function appIntercomTalk(mode: 'off' | 'hold' | 'latch', target = 0) {
+  try {
+    bridge?.intercomTalk?.(mode, target);
+  } catch {
+    // 무시
+  }
+}
+
+export function appIntercomSpeaker(on: boolean) {
+  try {
+    bridge?.intercomSpeaker?.(on);
   } catch {
     // 무시
   }

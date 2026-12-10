@@ -69,3 +69,10 @@ android {
         checkReleaseBuilds = false
     }
 }
+
+dependencies {
+    // 인터컴 패킷·지연 흡수·표본율 변환 JVM 단위 시험 (app/src/test)
+    testImplementation("junit:junit:4.13.2")
+    // 안드로이드의 org.json 은 단위 시험에서 비어 있으므로(Stub) 진짜 라이브러리로
+    testImplementation("org.json:json:20240303")
+}

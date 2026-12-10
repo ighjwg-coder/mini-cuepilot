@@ -11,6 +11,7 @@ import { buildApp } from './app';
 import { backupDb, prepareDataDir, saveConfigPort, type DataDirResult } from './bootstrap';
 import { DeviceManager } from './devices/manager';
 import { DISCOVERY_PORT, discoveryInfo, startDiscoveryResponder, type DiscoveryResponder } from './discovery';
+import { IntercomHub } from './intercom';
 import { preventSleep } from './keepAwake';
 import { DEFAULT_PORT, isCamCueRunning, listenWithFallback } from './listen';
 import { RESUME_POSITION_MS, createLiveStateWriter, readLiveState } from './liveState';
@@ -111,7 +112,9 @@ const proto = https ? 'https' : 'http';
 // 설치판은 콘솔 창이 요청 로그로 넘치지 않도록 경고 이상만 출력
 const stagePlotDir = join(dataDir ? dirname(dataDir.configPath) : resolve('.'), 'stageplots');
 const contiRulesPath = join(dataDir ? dirname(dataDir.configPath) : resolve('.'), 'conti-rules.json');
-const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir, stagePlotDir, contiRulesPath });
+// 인터컴 (Wi-Fi 파티라인): 앱은 UDP(HTTP 와 같은 포트 번호), 방송실 PC 화면은 /ws/intercom
+const intercom = new IntercomHub();
+const app = await buildApp({ repo, runtime, devices, webDir, apkPath, logger: dataDir ? { level: 'warn' } : true, https, logDir, stagePlotDir, contiRulesPath, intercom });
 
 // 포트: 지정 포트 → 막혀 있으면(Windows 예약 포트 EACCES / 사용 중 EADDRINUSE) 다른 5자리 포트로 자동 변경
 let port: number;
@@ -155,6 +158,14 @@ try {
   console.warn(`  [알림] 폰 앱 자동 검색(UDP ${DISCOVERY_PORT})을 시작하지 못했습니다: ${(err as Error).message}`);
 }
 
+// 인터컴 UDP. 실패해도 방송실 PC 화면 인터컴(웹소켓)은 동작, 폰 앱만 참여 불가
+let intercomPort: number | null = null;
+try {
+  intercomPort = await intercom.start(port);
+} catch (err) {
+  console.warn(`  [알림] 인터컴 UDP 를 열지 못했습니다 (폰 앱 인터컴 불가): ${(err as Error).message}`);
+}
+
 // 장비 연결은 백그라운드에서. 실패해도 앱은 계속 동작하고 상태만 표시한다.
 await devices.start();
 const sw = atem.status();
@@ -180,7 +191,8 @@ console.log(`
      resumedAt ? `\n   진행 위치 복원  : ${runtime.service?.title} · ${resumedAt} (컷 없이 이어서 시작)` : ''
    }
    다른 기기 제어  : ${process.env.CAMCUE_PIN?.trim() ? 'PIN 필요 (config.env CAMCUE_PIN)' : '이 PC 에서만 (다른 기기는 config.env 에 CAMCUE_PIN 지정)'}
-   폰 앱 자동 검색 : ${discovery ? `켜짐 (UDP ${discovery.port})` : '꺼짐 — 앱에서 IP 직접 입력'}${existsSync(apkPath) ? `\n   폰 앱 설치      : ${lanUrls[0] ?? webUrl}/app` : ''}${
+   폰 앱 자동 검색 : ${discovery ? `켜짐 (UDP ${discovery.port})` : '꺼짐 — 앱에서 IP 직접 입력'}
+   인터컴          : ${intercomPort !== null ? `UDP ${intercomPort} · 방송실 화면 ${webUrl}/intercom` : '폰 앱 불가 (UDP 실패) — 방송실 PC 화면만'}${existsSync(apkPath) ? `\n   폰 앱 설치      : ${lanUrls[0] ?? webUrl}/app` : ''}${
      dataDir
        ? `\n   설정 파일       : ${dataDir.configPath}\n   데이터          : ${dataDir.dbPath}${
            backupPath ? `\n   자동 백업       : ${dirname(backupPath)} (최근 14개)` : ''
@@ -218,6 +230,7 @@ const shutdown = async () => {
   runtime.stop();
   await devices.stop().catch(() => {});
   await discovery?.close().catch(() => {});
+  await intercom.stop().catch(() => {});
   await app.close();
   await prisma.$disconnect();
   process.exit(0);

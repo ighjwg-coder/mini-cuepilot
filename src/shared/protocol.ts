@@ -1,6 +1,7 @@
 // WebSocket 메시지 프로토콜 (서버 ↔ 클라이언트)
 import type { EngineState } from './engine';
 import type { Service } from './types';
+import type { IntercomStatus } from './intercom';
 
 export type ClientRole = 'director' | 'cam' | 'editor' | 'viewer';
 
@@ -114,4 +115,6 @@ export type ServerMessage =
   | { type: 'pong'; t: number; serverTime: number }
   | { type: 'error'; message: string }
   /** hello 응답: 이 연결로 진행 명령(GO 등)을 보낼 수 있는가 */
-  | { type: 'access'; canControl: boolean; reason: string | null };
+  | { type: 'access'; canControl: boolean; reason: string | null }
+  /** 인터컴 참여자·말하는 사람 (바뀔 때마다) */
+  | ({ type: 'intercom' } & IntercomStatus);

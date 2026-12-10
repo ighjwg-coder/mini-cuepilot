@@ -8,6 +8,8 @@ import type { ClientRole, ConnectedClient, ServerMessage } from '../shared/proto
 import { commandSchema } from '../shared/schema';
 import { OPEN_ACCESS, type AccessPolicy } from './access';
 import type { ShowRuntime } from './runtime';
+import type { IntercomHub } from './intercom';
+import type { IntercomStatus } from '../shared/intercom';
 
 const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -27,7 +29,8 @@ interface ClientInfo extends ConnectedClient {
 /** 명령(GO/BACK/HOLD...)을 보낼 수 있는 역할 */
 const COMMAND_ROLES: ReadonlySet<ClientRole> = new Set(['director']);
 
-export function attachWebSocket(server: Server, runtime: ShowRuntime, access: AccessPolicy = OPEN_ACCESS) {
+/** intercom: 있으면 인터컴 참여자·말하는 사람 상태도 모든 화면에 알린다 (카메라맨 폰 인터컴 표시용) */
+export function attachWebSocket(server: Server, runtime: ShowRuntime, access: AccessPolicy = OPEN_ACCESS, intercom?: IntercomHub) {
   const wss = new WebSocketServer({ noServer: true });
   const clients = new Map<WebSocket, ClientInfo>();
   let seq = 0;
@@ -46,6 +49,8 @@ export function attachWebSocket(server: Server, runtime: ShowRuntime, access: Ac
   const onService = (service: ShowRuntime['service']) => broadcast({ type: 'service', service });
   runtime.on('state', onState);
   runtime.on('service', onService);
+  const onIntercom = (status: IntercomStatus) => broadcast({ type: 'intercom', ...status });
+  intercom?.on('status', onIntercom);
 
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (req.url ?? '').split('?')[0];
@@ -59,6 +64,7 @@ export function attachWebSocket(server: Server, runtime: ShowRuntime, access: Ac
     clients.set(socket, info);
     send(socket, { type: 'service', service: runtime.service });
     send(socket, { type: 'state', ...runtime.snapshot() });
+    if (intercom) send(socket, { type: 'intercom', ...intercom.status() });
     broadcastClients();
 
     socket.on('message', (raw) => {
@@ -120,6 +126,7 @@ export function attachWebSocket(server: Server, runtime: ShowRuntime, access: Ac
       clearInterval(heartbeat);
       runtime.off('state', onState);
       runtime.off('service', onService);
+      intercom?.off('status', onIntercom);
       server.off('upgrade', onUpgrade);
       for (const socket of clients.keys()) socket.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));

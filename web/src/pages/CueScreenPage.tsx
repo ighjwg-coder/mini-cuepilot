@@ -14,6 +14,7 @@ import { useShow, useTicker } from '../lib/useShow';
 import { useWakeLock } from '../lib/useWakeLock';
 import { canPgm, canSetOrientation, inApp, notifyPgmButton, openPgmSettings, pgmOn, setOrientation, togglePgm, vibrate } from '../lib/appBridge';
 import { loadCueSettings, saveCueSettings, type CueSettings } from '../lib/cueSettings';
+import { CueIntercomBar, loadPttMode, savePttMode, useAppIntercom, type PttMode } from '../components/Intercom';
 import './cuescreen.css';
 
 /** 이 시간(ms) 안으로 들어오면 색이 변하기 시작 */
@@ -52,7 +53,7 @@ export function CueScreenPage() {
 type Phase = 'onair' | 'next' | 'standby' | 'idle' | 'offline';
 
 function CueScreen({ camera }: { camera: number }) {
-  const { connected, service, snapshot, serverNow, clients } = useShow('cam', camera);
+  const { connected, service, snapshot, serverNow, clients, intercom } = useShow('cam', camera);
   const wake = useWakeLock();
   // 앱에서는 화면 유지·전체 화면을 앱이 처리 → 바로 시작
   const [started, setStarted] = useState(inApp);
@@ -78,6 +79,32 @@ function CueScreen({ camera }: { camera: number }) {
       PGM
     </button>
   ) : null;
+  // 인터컴 (안드로이드 앱 v0.1.6~): 위쪽 🎧 로 켜고 끄기, 켜면 아래에 말하기 막대
+  const ic = useAppIntercom();
+  const [icMode, setIcMode] = useState<PttMode>(loadPttMode);
+  const [icNotice, setIcNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!icNotice) return;
+    const t = setTimeout(() => setIcNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [icNotice]);
+  const icOn = !!ic.state?.on;
+  const toggleIntercom = () => {
+    if (icOn) return ic.stop();
+    const r = ic.start();
+    if (r.startsWith('error:')) setIcNotice(r.slice(6));
+    else if (r === 'permission') setIcNotice('마이크 권한을 허용하면 인터컴이 켜집니다');
+  };
+  const icButton = ic.enabled ? (
+    <button className={`cs-pgm cs-icbtn ${icOn ? 'on' : ''} ${ic.state?.sending ? 'sending' : ''}`} onClick={toggleIntercom} aria-label="인터컴">
+      🎧
+    </button>
+  ) : null;
+  const pickIcMode = (m: PttMode) => {
+    setIcMode(m);
+    savePttMode(m);
+  };
+  const icNoticeEl = icNotice ? <div className="cs-ic-notice">{icNotice}</div> : null;
   const [showList, setShowList] = useState(false);
   const [changedAt, setChangedAt] = useState(0);
   useTicker(100);
@@ -235,6 +262,7 @@ function CueScreen({ camera }: { camera: number }) {
           {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
           <span className="cs-spacer" />
           <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
+          {icButton}
           {pgmButton}
           <button className="cs-gear" onClick={() => setShowSettings(true)} aria-label="화면 설정">
             ⚙
@@ -246,6 +274,8 @@ function CueScreen({ camera }: { camera: number }) {
         </div>
         {look !== 'onair' && phase === 'next' && <div className="cs-simple-next">▶ 다음이 내 차례</div>}
         {look !== 'onair' && nowLine && <div className="cs-simple-now">{nowLine}</div>}
+        <CueIntercomBar camera={camera} status={intercom} app={ic} mode={icMode} float />
+        {icNoticeEl}
 
         {phase === 'offline' && (
           <div className="cs-offline-cover">
@@ -254,7 +284,17 @@ function CueScreen({ camera }: { camera: number }) {
             <small>자동으로 다시 연결하는 중… 카메라 위 탈리 램프를 보세요</small>
           </div>
         )}
-        {showSettings && <SettingsPanel settings={settings} view={simple ? 'tally' : 'cue'} onView={pickView} onChange={setSettings} onClose={() => setShowSettings(false)} />}
+        {showSettings && (
+          <SettingsPanel
+            settings={settings}
+            view={simple ? 'tally' : 'cue'}
+            onView={pickView}
+            onChange={setSettings}
+            onClose={() => setShowSettings(false)}
+            icMode={ic.enabled ? icMode : null}
+            onIcMode={pickIcMode}
+          />
+        )}
         {!started && (
           <button className="cs-start" onClick={start}>
             <span className="cs-cam" style={{ fontSize: '14vmin' }}>
@@ -286,6 +326,7 @@ function CueScreen({ camera }: { camera: number }) {
         <span className="cs-spacer" />
         {state?.held && <span className="cs-hold">HOLD</span>}
         <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
+        {icButton}
         {pgmButton}
         <button className="cs-gear" onClick={() => setShowList(true)} aria-label="내 큐 목록">
           ☰
@@ -379,6 +420,8 @@ function CueScreen({ camera }: { camera: number }) {
           <span className="cs-dim">{inApp ? '앱 · 화면 유지 ON' : wakeLabel(wake.mode)}</span>
         </div>
       </footer>
+      <CueIntercomBar camera={camera} status={intercom} app={ic} mode={icMode} />
+      {icNoticeEl}
 
       {phase === 'offline' && (
         <div className="cs-offline-cover">
@@ -392,7 +435,17 @@ function CueScreen({ camera }: { camera: number }) {
         <MyCueList service={service} state={state} now={now} camera={camera} onClose={() => setShowList(false)} />
       )}
 
-      {showSettings && <SettingsPanel settings={settings} view={simple ? 'tally' : 'cue'} onView={pickView} onChange={setSettings} onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+          <SettingsPanel
+            settings={settings}
+            view={simple ? 'tally' : 'cue'}
+            onView={pickView}
+            onChange={setSettings}
+            onClose={() => setShowSettings(false)}
+            icMode={ic.enabled ? icMode : null}
+            onIcMode={pickIcMode}
+          />
+        )}
 
       {!started && (
         <button className="cs-start" onClick={start}>
@@ -452,6 +505,8 @@ function SettingsPanel({
   onView,
   onChange,
   onClose,
+  icMode,
+  onIcMode,
 }: {
   settings: CueSettings;
   /** 지금 보이는 화면 모드 (주소 ?view= 포함) */
@@ -459,6 +514,9 @@ function SettingsPanel({
   onView: (v: CueSettings['view']) => void;
   onChange: (s: CueSettings) => void;
   onClose: () => void;
+  /** 인터컴 말하기 버튼 방식 (인터컴을 쓸 수 있는 앱에서만, 아니면 null) */
+  icMode: PttMode | null;
+  onIcMode: (m: PttMode) => void;
 }) {
   const set = (patch: Partial<CueSettings>) => onChange({ ...settings, ...patch });
   return (
@@ -517,6 +575,19 @@ function SettingsPanel({
               ['landscape', '가로 고정'],
             ]}
             onChange={(v) => set({ orientation: v })}
+          />
+        )}
+        {icMode && (
+          <Choice
+            label="인터컴 말하기 버튼"
+            value={icMode}
+            options={[
+              ['auto', '자동'],
+              ['hold', '누르는 동안'],
+              ['latch', '탭 켜고 끄기'],
+            ]}
+            onChange={onIcMode}
+            help="자동: 짧게 탭하면 켜 둠(다시 누르면 끔), 길게 누르면 누르는 동안만. 실수로 켜 두는 게 걱정이면 '누르는 동안'"
           />
         )}
         {canPgm() && (
