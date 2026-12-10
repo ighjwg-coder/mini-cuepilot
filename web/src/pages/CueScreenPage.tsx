@@ -1,5 +1,5 @@
 // 카메라맨용 CueScreen (/cam/:n)
-// 한눈에: ① 상태 띠(ON AIR / 다음 차례 / 대기) + 카운트다운 → ② 내 샷 → ③ 메모 카드 → ④ 그 다음
+// 한눈에: ① 상태 띠(ON AIR / 다음 차례 / 대기) + 카운트다운 → ② 내 샷 → ③ 메모 카드 → ④ 그 뒤 내 샷 (몇 개 후)
 // 색 약속: 빨강 = ON AIR 전용. 차례가 다가오면 흰색 → 노랑 → 주황으로만 바뀌고 5초 전부터 흔들린다.
 // 단순 탈리(설정 또는 /cam/N?view=tally): 화면 전체가 탈리 램프 — 송출 중 빨강 / PVW 초록 / 그 외 어둡게.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -316,7 +316,14 @@ function CueScreen({ camera }: { camera: number }) {
     );
   }
 
-  const mainLabel = view?.current ? (notOnAir ? '큐상 지금 내 차례 · 실제 송출 아님' : '지금 내 샷') : manualOnAir ? '다음 큐에서 찍을 샷' : '다음 내 샷';
+  // 수동 컷으로 송출 중: 지금 찍어야 할 샷 = 큐시트의 내 다음 큐. 그 큐가 아직 뒤에 있으면 몇 개 후인지도 (진행 위치와 어긋남을 바로 알게)
+  const mainLabel = view?.current
+    ? notOnAir
+      ? '큐상 지금 내 차례 · 실제 송출 아님'
+      : '지금 내 샷'
+    : manualOnAir
+      ? `이번 큐에서 찍을 샷${next && next.cuesAway > 1 ? ` · 큐시트상 ${next.cuesAway}개 후 차례` : ''}`
+      : '다음 내 샷';
 
   return (
     <div
@@ -414,12 +421,12 @@ function CueScreen({ camera }: { camera: number }) {
         {!mainCue && manualOnAir && <div className="cs-label">큐에 없는 송출 — 수동 컷</div>}
       </main>
 
-      {/* ④ 그 다음 */}
+      {/* ④ 그 뒤 내 샷 */}
       <footer className="cs-footer">
         {upcomingCue && (
           <div className="cs-after">
-            <span className="cs-label">그 다음</span> <b>{upcomingCue.cue.shotSize}</b> <AfterNote note={upcomingCue.cue.note} />
-            <span className="cs-dim"> · {etaText(upcomingCue)}</span>
+            {/* 지금 진행 위치 기준으로 몇 개 후인지 먼저 */}
+            <span className="cs-label">{etaText(upcomingCue)}</span> <b>{upcomingCue.cue.shotSize}</b> <AfterNote note={upcomingCue.cue.note} />
           </div>
         )}
         <div className="cs-meta">
@@ -667,7 +674,7 @@ function urgencyColor(u: number): string {
 
 function etaText(u: UpcomingCue): string {
   if (u.etaMs == null) return u.cuesAway === 1 ? '바로 다음 큐' : `큐 ${u.cuesAway}개 후`;
-  return u.exact ? formatClock(u.etaMs) : `≈ ${formatClock(u.etaMs)}+`;
+  return u.exact ? `${formatClock(u.etaMs)} 후` : `≈ ${formatClock(u.etaMs)}+ 후`;
 }
 
 function wakeLabel(mode: ReturnType<typeof useWakeLock>['mode']) {
