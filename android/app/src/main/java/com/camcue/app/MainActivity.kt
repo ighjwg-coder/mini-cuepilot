@@ -23,12 +23,14 @@ import android.widget.TextView
  * 첫 화면: 같은 Wi-Fi 의 CamCue 서버를 자동으로 찾고, 카메라 번호를 고르면 CueScreen 으로.
  * 마지막에 쓴 서버·카메라를 기억해서, 서버가 하나만 보이면 3초 안내 후 그 카메라 화면을 연다
  * (공용 폰을 다른 기사가 들었을 때 번호를 바꿀 수 있도록).
+ * [방송실] = 카메라 번호 0: 인터컴만 쓰는 방송실 폰 화면.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var serverList: LinearLayout
     private lateinit var camLabel: TextView
     private val camButtons = mutableListOf<TextView>()
+    private lateinit var roomButton: TextView
 
     private var servers: List<Server> = emptyList()
     private var selected: Server? = null
@@ -73,7 +75,8 @@ class MainActivity : Activity() {
                     openCamera(cam)
                     return
                 }
-                status.text = "CAM $cam 으로 ${left}초 뒤 접속합니다\n다른 번호면 아래에서 고르세요 · 여기를 누르면 취소"
+                val where = if (cam == 0) "방송실 화면으로" else "CAM $cam 으로"
+                status.text = "$where ${left}초 뒤 접속합니다\n다른 번호면 아래에서 고르세요 · 여기를 누르면 취소"
                 status.setTextColor(Ui.CAMERA_COLORS[cam] ?: Ui.OK)
                 left--
                 main.postDelayed(this, 1000)
@@ -137,13 +140,27 @@ class MainActivity : Activity() {
             })
         }
         col.addView(grid, lp(top = 8))
+        // 방송실 폰: 큐 화면 없이 인터컴만 (블루투스 이어폰 권장)
+        roomButton = TextView(this).apply {
+            text = "🎧  방송실 — 인터컴"
+            gravity = Gravity.CENTER
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF2DD4BF.toInt())
+            setOnClickListener { openCamera(0) }
+        }
+        col.addView(roomButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 64)).apply {
+            setMargins(Ui.dp(this@MainActivity, 4), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 4), 0)
+        })
 
         col.addView(
             Ui.text(
                 this,
                 "· 폰과 캠큐 PC 가 같은 Wi-Fi 여야 합니다 (게스트 Wi-Fi 는 안 될 수 있음)\n" +
                     "· CueScreen 에서 뒤로 가기를 누르면 카메라를 바꿀 수 있습니다\n" +
-                    "· 앱 화면에서는 화면이 꺼지지 않고, 내 차례가 되면 진동합니다",
+                    "· 앱 화면에서는 화면이 꺼지지 않고, 내 차례가 되면 진동합니다\n" +
+                    "· 인터컴: 큐 화면 위쪽 🎧 로 켭니다. 블루투스 이어폰(통화용 마이크)이나 유선 이어폰을 쓰세요\n" +
+                    "· 방송실: 인터컴만 쓰는 폰은 아래 [방송실] 을 누르세요",
                 13f, Ui.MUTED,
             ),
             lp(top = 24),
@@ -227,8 +244,9 @@ class MainActivity : Activity() {
             status.text = if (found.size == 1) "서버를 찾았습니다" else "서버 ${found.size}개 — 접속할 서버를 누르세요"
             status.setTextColor(Ui.OK)
         }
-        val cam = prefs.getInt("camera", 0)
-        if (autoOpen && found.size == 1 && cam in 1..8) {
+        // 0 = 방송실, -1 = 아직 고른 적 없음
+        val cam = prefs.getInt("camera", -1)
+        if (autoOpen && found.size == 1 && cam in 0..8) {
             autoOpen = false
             startAutoOpen(cam)
         }
@@ -259,14 +277,22 @@ class MainActivity : Activity() {
     private fun renderCameras() {
         if (!::camLabel.isInitialized) return
         val enabled = selected != null
-        val last = prefs.getInt("camera", 0)
-        camLabel.text = if (enabled) "누르면 바로 접속합니다" + (if (last in 1..8) " (지난번: CAM $last)" else "") else "먼저 서버를 찾거나 고르세요"
+        val last = prefs.getInt("camera", -1)
+        val lastText = when (last) {
+            0 -> " (지난번: 방송실)"
+            in 1..8 -> " (지난번: CAM $last)"
+            else -> ""
+        }
+        camLabel.text = if (enabled) "누르면 바로 접속합니다$lastText" else "먼저 서버를 찾거나 고르세요"
         camButtons.forEachIndexed { i, b ->
             b.alpha = if (enabled) 1f else 0.35f
             b.isEnabled = enabled
             val color = Ui.CAMERA_COLORS[i + 1] ?: Ui.TEXT
             b.background = Ui.box(this, if (i + 1 == last && enabled) 0xFF222A33.toInt() else Ui.PANEL2, color, if (i + 1 == last) 3 else 2)
         }
+        roomButton.alpha = if (enabled) 1f else 0.35f
+        roomButton.isEnabled = enabled
+        roomButton.background = Ui.box(this, if (last == 0 && enabled) 0xFF222A33.toInt() else Ui.PANEL2, 0xFF2DD4BF.toInt(), if (last == 0) 3 else 2)
     }
 
     private fun manualInput() {

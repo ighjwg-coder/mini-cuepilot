@@ -17,6 +17,7 @@ import { registerContiRoutes } from './contiRules';
 import { registerStagePlotRoutes, StagePlotStore } from './stagePlots';
 import { registerTallyRoutes } from './tallyFeed';
 import { attachWebSocket } from './ws';
+import { INTERCOM_OPEN_POSTS, registerIntercomRoutes, type IntercomHub } from './intercom';
 
 export interface AppDeps {
   repo: ServiceRepo;
@@ -39,6 +40,8 @@ export interface AppDeps {
   stagePlotDir?: string;
   /** 콘티 카메라 규칙 파일. 있으면 /api/conti/rules 제공 */
   contiRulesPath?: string;
+  /** 인터컴 중계. 있으면 /api/intercom · /ws/intercom 제공 (UDP 는 호출 측이 listen 후 start) */
+  intercom?: IntercomHub;
 }
 
 class HttpError extends Error {
@@ -68,6 +71,7 @@ export async function buildApp({
   logDir,
   stagePlotDir,
   contiRulesPath,
+  intercom,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 5 * 1024 * 1024, ...(https ? { https } : {}) }) as unknown as FastifyInstance;
   const pinOf = (req: { headers: Record<string, string | string[] | undefined> }) => {
@@ -78,6 +82,8 @@ export async function buildApp({
   // 바꾸는 요청(GO·저장·삭제·장비 설정 등)은 제어 권한이 있어야 한다. 읽기(GET)는 누구나
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || !req.url.startsWith('/api/')) return;
+    // 인터컴 참여·퇴장은 카메라맨 폰(앱)이 PIN 없이 한다
+    if (INTERCOM_OPEN_POSTS.has(req.url.split('?')[0])) return;
     if (access.canControl(req.socket.remoteAddress, pinOf(req))) return;
     return reply.status(403).send({ error: access.denyReason(), code: 'PIN_REQUIRED' });
   });
@@ -92,8 +98,13 @@ export async function buildApp({
     return reply.status(500).send({ error: '서버 오류' });
   });
 
-  const ws = attachWebSocket(app.server, runtime, access);
+  const ws = attachWebSocket(app.server, runtime, access, intercom);
   app.addHook('onClose', async () => ws.close());
+  if (intercom) {
+    registerIntercomRoutes(app, intercom);
+    const detach = intercom.attach(app.server);
+    app.addHook('onClose', async () => detach());
+  }
 
   // ── 상태 ──
   // app/name: 폰 앱이 네트워크 스캔으로 CamCue 서버를 알아보는 데 사용

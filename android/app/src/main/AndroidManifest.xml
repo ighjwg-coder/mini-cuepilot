@@ -7,8 +7,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- PGM 모니터(NDI®): 같은 Wi-Fi 의 NDI 소스 자동 찾기(mDNS) -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- PGM 모니터: 보는 동안 Wi-Fi 저지연 모드(절전 끔) — WifiLock 에 필요 -->
+    <!-- PGM 모니터: 보는 동안 Wi-Fi 저지연 모드(절전 끔) — WifiLock 에 필요 · 인터컴: 화면이 꺼져도 CPU 유지 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 인터컴: 마이크 · 소리 경로(블루투스 통화·스피커) · 화면이 꺼져도 계속되는 마이크 서비스 · 켜짐 알림 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 같은 Wi-Fi 의 CamCue 서버는 HTTP 로 접속 (사설망) -->
     <application
@@ -35,5 +41,11 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:screenOrientation="unspecified" />
+
+        <!-- 인터컴: 큐 화면의 🎧 로 켜는 마이크 포그라운드 서비스 -->
+        <service
+            android:name=".IntercomService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 </manifest>

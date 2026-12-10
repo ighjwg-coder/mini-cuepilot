@@ -155,8 +155,29 @@
 
 - `.env` 는 git 제외, `.env.example` 커밋. `npm run setup` 이 없으면 복사.
 - 기본 `ATEM_HOST=mock` — 처음 실행해도 탈리·PVW 흐름을 바로 확인 가능. 실제 장비는 IP 로 교체.
-- GitHub Actions CI(`.github/workflows/ci.yml`): `npm ci → typecheck → test → build`.
+- GitHub Actions CI(`.github/workflows/ci.yml`): `npm ci → typecheck → test → build` + 안드로이드 앱 JVM 단위 시험(`android-unit`, 0.1.6~).
 - Node 20.12+ 요구 (`process.loadEnvFile`).
+
+## 15. 인터컴 (0.1.6~)
+
+| 항목 | 결정 | 이유 |
+|---|---|---|
+| 구조 | 파티라인. 서버는 **섞지 않고 전달만**, 받는 쪽이 사람별로 지연을 흡수한 뒤 섞음 | 서버 처리·지연 최소, 사람별 "말하는 중" 표시 가능. 말하는 사람 1명당 약 0.27 Mbps × 듣는 수 → 카메라 8대 규모에서는 Wi-Fi 부담이 작다고 판단 (실측 아님) |
+| 대상 | 0 전체 · 1~8 카메라(받는 폰에 PRIVATE 표시) · 255 방송실. 방송실 참여자는 모든 대상을 들음. 카메라맨은 항상 전체로 말함 | 방송실이 한 카메라에게만 지시하는 경우 |
+| 소리 형식 | 16 kHz 모노 s16le PCM, 20ms(320 샘플). 12바이트 헤더 `'C' 'I'`·버전·종류·u32 키·u16 일련번호·u16 aux(대상/표시, 0x100 = 말 시작) | 코덱(Opus 등) 의존성 없이 앱·브라우저·서버가 같은 형식 (`src/shared/intercom.ts` ↔ `IcProtocol.kt`, 바이트 대조 시험) |
+| 전송 | 폰 앱 = UDP (HTTP 와 같은 포트 번호), 방송실 PC 화면 = 웹소켓 `/ws/intercom` | UDP 는 늦은 조각을 기다리지 않음(TCP 재전송 지연 없음). 브라우저는 UDP 불가 → 같은 PC(localhost)라 웹소켓으로 충분 |
+| 참여 | `POST /api/intercom/join` → u32 토큰. 1초 핑, 8초 무응답이면 제거, 모르는 토큰엔 REJOIN. 같은 기기 ID 로 다시 참여하면 이전 참여 제거 | 앱 재시작·IP 변경 시 유령 참여자 방지 |
+| 지연 흡수 | 60ms 시작, 늦은 조각마다 +20ms (최대 240ms), 10초 동안 늦음이 없으면 −10ms. 지연+100ms 넘게 쌓이면 버림. 400ms 넘게 끊기거나 말 시작 표시면 새 발화 | Wi-Fi 흔들림 흡수와 지연 누적 방지의 균형. 웹·앱 같은 알고리즘 (`web/src/lib/intercom.ts`, `JitterMixer.kt`) |
+| 누르는 동안 (앱) | 앱 화면(WebView)이 0.5초마다 네이티브 엔진에 hold, 엔진은 1.5초 동안 신호가 없으면 스스로 끔. 화면은 마지막으로 보낸 상태(ref)를 보고만 hold 를 다시 보냄 | 화면이 멈춰도 마이크가 켜진 채 남지 않게. 손을 뗀(off) 직후 타이머가 hold 를 다시 보내 마이크가 다시 켜지는 경쟁 방지 (E2E 로 수정 전 재현·수정 후 통과 확인) |
+| 스트림덱 | `POST /api/intercom/ptt` → 마이크를 켠 방송실 PC 화면 중 마지막(또는 "이 화면으로 받기") 화면으로 전달. 떼기 없이 3분이면 자동으로 끔. PIN 규칙 적용 (참여·퇴장만 예외) | Companion 은 소리를 다루지 않음 → 방송실 PC 화면의 마이크를 원격으로 켜고 끔. 떼기 신호 유실 대비 |
+| 데스크 마이크 | 소리 감지: 문턱 −40 dB(조절), 0.5초 유지, 앞 60ms 붙임, 받는 소리가 나오는 동안 문턱 +10 dB. 브라우저 자동 음량(AGC) 끔 | 마이크 자체 스위치가 곧 말하기 버튼. AGC 는 조용할 때 잡음을 키워 감지가 저절로 열림 |
+| 안드로이드 오디오 | `AudioRecord` VOICE_COMMUNICATION (16k → 48k → 44.1k 순으로 열고, 16k 가 아니면 4차 버터워스 6.5 kHz + 선형 보간으로 변환) + 에코 제거·잡음 억제(있으면), `AudioTrack` VOICE_COMMUNICATION 16k, `MODE_IN_COMMUNICATION` | 통화 경로를 써야 블루투스 이어폰 마이크(HFP)와 에코 제거를 씀 |
+| 이어폰 선택 | API 31+ `setCommunicationDevice`, 30 이하 `startBluetoothSco`(시작 횟수만큼 정지) · 스피커폰. 순서: BLE 헤드셋 > 블루투스 SCO > 보청기 > USB > 유선 > (허용 시) 스피커. 없으면 재생 음소거 | 스피커 + 마이크 울림(하울링) 방지 |
+| 권한 | RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, FOREGROUND_SERVICE(+_MICROPHONE), POST_NOTIFICATIONS. BLUETOOTH_CONNECT 는 요청 안 함 | 공식 문서상 `startBluetoothSco` 는 MODIFY_AUDIO_SETTINGS 만 명시. 통신 장치 지정에 BLUETOOTH_CONNECT 가 필요한지는 문서에 없음 → **실기 확인 필요** |
+| 백그라운드 | 포그라운드 서비스(microphone 유형) + 부분 웨이크락(최대 6시간) + Wi-Fi 잠금(LOW_LATENCY 29+, HIGH_PERF 34 미만) | 화면이 꺼져도 계속. 34+ 는 HIGH_PERF 가 LOW_LATENCY 로 대체되고, LOW_LATENCY 는 화면 켜짐·앱이 앞일 때만 → 화면을 끄면 늦어질 수 있음을 문서화 |
+| 아이폰 | 미지원 | 사용자 결정 (앱 배포 제약은 14 절) |
+| 보안 | 암호화·인증 없음, 폰 참여는 PIN 없이 | 행사장 내부 LAN 전제 (9 절과 같음). 필요하면 이후 참여 PIN 추가 |
+| 검증 | 서버·웹 vitest, 안드로이드 JVM 단위 시험 (실행 중인 서버 대조는 `CAMCUE_IC_URL` 있을 때만), Chromium E2E (가짜 마이크 + WAV, 앱 브리지 흉내) | 에뮬레이터(KVM)·실기 없음 → 실제 폰 오디오·블루투스·화면 꺼짐·지연은 미검증 |
 
 ## 14. 안드로이드 앱 · 자동 검색 (0.0.4~)
 

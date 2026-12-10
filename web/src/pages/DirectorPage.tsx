@@ -15,6 +15,7 @@ import { parseNote } from '@shared/note';
 import type { ConnectedClient, ShowSnapshot } from '@shared/protocol';
 import type { Act, Cue, Service } from '@shared/types';
 import { AtemBadge, CamClients, ConnectionBadge, TimecodeBadge, camCounts } from '../components/StatusBadges';
+import { IntercomPcPanel } from '../components/Intercom';
 import { TopBar } from '../components/TopBar';
 import { api } from '../lib/api';
 import { MODE_LABEL, SHOT_LABEL, cameraColor, formatClock } from '../lib/format';
@@ -24,9 +25,16 @@ import { useShow, useTicker } from '../lib/useShow';
 /** 명령 실패 알림을 이 시간(ms) 동안 크게 보여 준다 */
 const ALERT_MS = 15_000;
 
-/** 입력 필드에 포커스가 있을 때는 단축키 무시 */
+/** 글자를 입력하지 않는 입력칸: 마우스로 만진 뒤 포커스가 남아 있어도 단축키(GO 등)는 동작해야 한다 */
+const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file']);
+
+/** 글자 입력 중일 때는 단축키 무시 (체크박스·슬라이더에 포커스가 있을 때는 무시하지 않음) */
 const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+  el instanceof HTMLElement &&
+  (el.isContentEditable ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    (el instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(el.type)));
 
 export function DirectorPage() {
   const [reconnectKey, setReconnectKey] = useState(0);
@@ -90,7 +98,10 @@ export function DirectorPage() {
   return (
     <div className="director">
       <TopBar>
-        <span className="muted">{service ? `${service.date ?? ''} ${service.title}` : '로드된 행사 없음'}</span>
+        {/* 좁은 화면에서는 끝부터 말줄임 → 행사 이름이 먼저 보이게 이름 · 날짜 순 */}
+        <span className="muted topbar-title" title={service ? `${service.title} · ${service.date ?? ''}` : undefined}>
+          {service ? [service.title, service.date].filter(Boolean).join(' · ') : '로드된 행사 없음'}
+        </span>
         <TimecodeBadge snapshot={snapshot} />
         <AtemBadge snapshot={snapshot} />
         <CamClients clients={show.clients} expected={expectedCameras(service, snapshot)} />
@@ -127,6 +138,7 @@ export function DirectorPage() {
       </main>
 
       <aside className="director-side">
+        <IntercomPcPanel status={show.intercom} compact />
         {service && state && (
           <RunSheet
             service={service}

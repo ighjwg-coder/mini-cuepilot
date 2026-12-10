@@ -7,6 +7,7 @@ import { EditorPage } from './pages/EditorPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { DirectorPage } from './pages/DirectorPage';
 import { HomePage } from './pages/HomePage';
+import { IntercomPage } from './pages/IntercomPage';
 import { PrintPage } from './pages/PrintPage';
 import { StagePlotPage } from './pages/StagePlotPage';
 import './styles.css';
@@ -24,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/stageplot" element={<StagePlotPage />} />
         <Route path="/stageplot/:id" element={<StagePlotPage />} />
         <Route path="/cam/:n" element={<CueScreenPage />} />
+        <Route path="/intercom" element={<IntercomPage />} />
         <Route path="/print/:id" element={<PrintPage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>

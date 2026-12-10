@@ -637,3 +637,103 @@
   padding: 1.2vmin 3vmin;
   text-align: center;
 }
+
+/* ── 인터컴 (앱 v0.1.6~): 위쪽 🎧 버튼 · 아래 말하기 막대 ── */
+.cs-icbtn {
+  font-size: 3.2vmin;
+}
+.cs-icbtn.on {
+  border-color: #14b8a6;
+  background: #134e4a;
+  color: #fff;
+}
+.cs-icbtn.sending {
+  background: #0f766e;
+}
+.cs-ic {
+  position: relative;
+  z-index: 5; /* 연결 끊김 덮개(4) 위 — 큐 화면이 재연결 중이어도 인터컴은 쓸 수 있게. 설정 창(6) 아래 */
+  flex-shrink: 0;
+  min-height: 16vmin;
+  margin-top: auto;
+  display: flex;
+  align-items: stretch;
+  gap: 2vmin;
+}
+.cs-ic.float {
+  position: absolute;
+  left: max(4vmin, env(safe-area-inset-left));
+  right: max(4vmin, env(safe-area-inset-right));
+  bottom: max(3vmin, env(safe-area-inset-bottom));
+}
+.cs-ic-info {
+  flex: 1 1 40%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.8vmin;
+  font-size: 3.4vmin;
+}
+.cs-ic-talker {
+  overflow: hidden;
+  color: #5eead4;
+  font-size: 4.4vmin;
+  font-weight: 900;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cs-ic-quiet {
+  color: #6b7280;
+  font-weight: 700;
+}
+.cs-ic-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5vmin;
+  color: #9ca3af;
+}
+.cs-ic-route.bad {
+  color: #fca5a5;
+}
+.cs-ic-route button {
+  padding: 0.6vmin 1.6vmin;
+  border: 0.3vmin solid #4b5563;
+  border-radius: 1vmin;
+  background: #1f2937;
+  color: #fff;
+  font-size: 3.2vmin;
+}
+.cs-ic-warn {
+  color: #fbbf24;
+  font-weight: 700;
+}
+.cs-ic-ptt {
+  flex: 1 1 60%;
+  min-height: 16vmin;
+  border: 0.5vmin solid #4b5563;
+  border-radius: 2vmin;
+  background: #111827;
+  color: #e5e7eb;
+  font-size: 4.6vmin;
+  font-weight: 900;
+}
+.cs-ic-ptt small {
+  font-size: 3vmin;
+}
+.cs-ic-notice {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 22vmin;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 2vmin 3vmin;
+  border-radius: 1.5vmin;
+  background: #3b2a0b;
+  color: #fde68a;
+  font-size: 3.6vmin;
+  font-weight: 700;
+  text-align: center;
+}
