@@ -5,6 +5,7 @@ import { TopBar } from '../components/TopBar';
 import { api, openLive } from '../lib/api';
 import { cameraColor } from '../lib/format';
 import { QrCode } from '../components/QrCode';
+import { UpdateSection } from '../components/Update';
 
 export function HomePage() {
   const [services, setServices] = useState<ServiceSummary[]>([]);
@@ -196,6 +197,8 @@ export function HomePage() {
             ))}
           </div>
         </section>
+
+        <UpdateSection />
       </main>
     </>
   );

@@ -362,6 +362,21 @@ describe('업데이트 진행', () => {
     expect(existsSync(join(dir, PENDING_FILE))).toBe(false);
   });
 
+  it('지난 결과가 남아 있어도 새 업데이트를 시작하면 지움 (화면이 이번 결과를 기다리게)', async () => {
+    const dir = join(data, 'updates');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, PENDING_FILE), JSON.stringify({ from: '0.1.6', to: '0.1.7', pid: 1, startedAt: Date.now(), log: 'x' }));
+    const u = make({ fetch: fakeGitHub([release('0.1.8')]).fetch });
+    u.start();
+    u.stop();
+    expect(u.status(true).lastResult?.to).toBe('0.1.7');
+    await u.check();
+    u.install();
+    expect(u.status(true).lastResult).toBeNull();
+    await u.task;
+    expect(u.status(true).phase).toBe('launching');
+  });
+
   it('시험용 비교 버전: 같은 버전도 새 버전으로 찾고, 결과는 실제 버전으로 판단', async () => {
     const u = make({ current: '0.1.8', compareAs: '0.0.1', fetch: fakeGitHub([release('0.1.8')]).fetch });
     await u.check();

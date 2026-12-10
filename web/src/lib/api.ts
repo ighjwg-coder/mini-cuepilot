@@ -4,6 +4,7 @@ import type { DeviceSettings, DevicesSnapshot, SerialLogEntry } from '@shared/de
 import type { ShowCommand, ShowSnapshot } from '@shared/protocol';
 import type { ContiRules } from '@shared/conti';
 import type { StagePlot, StagePlotInput, StagePlotSummary } from '@shared/stagePlot';
+import type { UpdateStatus } from '@shared/update';
 import { askPin, getPin, setPin } from './pin';
 
 /** 서버 오류 (status 409 = 다른 곳에서 먼저 저장 등) */
@@ -82,6 +83,11 @@ export const api = {
   contiRules: () => request<ContiRules>('GET', '/api/conti/rules'),
   defaultContiRules: () => request<ContiRules>('GET', '/api/conti/rules/default'),
   saveContiRules: (rules: ContiRules) => request<ContiRules>('PUT', '/api/conti/rules', rules),
+  // 자동 업데이트
+  update: () => request<UpdateStatus>('GET', '/api/update'),
+  checkUpdate: () => request<UpdateStatus>('POST', '/api/update/check', {}),
+  /** 캠큐 PC 에서만. 받기·설치는 서버가 이어서 진행 (상태는 update() 로) */
+  installUpdate: () => request<UpdateStatus>('POST', '/api/update/install', {}),
 };
 
 /**

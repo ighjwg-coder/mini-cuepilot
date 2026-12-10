@@ -322,21 +322,26 @@ kbd {
   gap: 12px;
 }
 .transport button {
-  height: 88px;
+  /* 글자가 버튼 테두리 밖으로 넘치지 않게: 고정 높이 대신 최소 높이 + 여백 */
+  min-height: 88px;
+  padding: 10px 12px;
   font-size: 24px;
   font-weight: 800;
+  line-height: 1.1;
   border-radius: var(--radius);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
 }
 .transport .go {
   background: #15803d;
   border-color: #16a34a;
   color: #fff;
-  font-size: 36px;
+  font-size: 32px;
 }
 .transport .hold.active {
   background: var(--hold);
@@ -532,8 +537,12 @@ kbd {
   font-size: 13px;
 }
 .transport .go-target {
-  font-size: 0.75em;
+  font-size: 0.62em;
   opacity: 0.9;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .transport button:disabled {
   opacity: 0.4;
@@ -900,4 +909,69 @@ kbd {
   border-radius: 6px;
   background: #0f766e;
   color: #fff;
+}
+
+/* ───────── 프로그램 업데이트 (상단바 아래 알림 · 홈) ───────── */
+.update-banner {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.12);
+  font-size: 14px;
+  word-break: keep-all;
+}
+.update-banner.busy {
+  border-color: var(--hold);
+  background: rgba(245, 158, 11, 0.12);
+}
+.update-banner.ok {
+  border-color: var(--pvw);
+  background: rgba(34, 197, 94, 0.12);
+}
+.update-banner.bad {
+  border-color: var(--pgm);
+  background: rgba(239, 68, 68, 0.12);
+}
+.update-banner .update-notes {
+  flex: 1 1 100%;
+}
+.link-button {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.button-link {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+}
+.update-notes {
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.update-error {
+  color: var(--pgm);
+}
+.update-offer {
+  margin-top: 6px;
 }

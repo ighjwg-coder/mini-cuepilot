@@ -346,6 +346,8 @@ export class Updater {
     const why = this.cannotInstall(this.busyFn());
     if (why) throw why;
     const c = this.candidate!;
+    // 새 시도를 시작하면 지난 업데이트 결과는 지움 (화면이 이번 결과를 기다리도록)
+    this.lastResult = null;
     this.phase = 'downloading';
     this.message = '설치 파일을 받는 중…';
     this.progress = { received: 0, total: c.asset.size };

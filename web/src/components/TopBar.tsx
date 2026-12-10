@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { APP_NAME, APP_NAME_KO, APP_VERSION } from '@shared/version';
 import { useWebIntercom } from '../lib/intercom';
+import { UpdateBanner } from './Update';
 
 export function TopBar({ children }: { children?: ReactNode }) {
   // 인터컴은 화면을 옮겨도 계속 켜져 있으므로 어느 화면에서든 상태를 보여 준다
@@ -27,6 +28,8 @@ export function TopBar({ children }: { children?: ReactNode }) {
       </nav>
       <div className="spacer" />
       {children}
+      {/* 캠큐 PC 업데이트 알림 (상단바 아래 한 줄, 행사 진행 중에는 숨김) */}
+      <UpdateBanner />
     </header>
   );
 }
