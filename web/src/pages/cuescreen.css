@@ -60,6 +60,40 @@
   font-size: 10vmin;
   color: var(--cam);
   line-height: 1;
+  /* "CAM" 과 번호가 두 줄로 갈라지지 않게 (PVW·버튼이 많을 때) */
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* CAM 번호와 오른쪽 버튼 사이: PVW·리허설·탈리 추정·화면 2대 표시 */
+.cs-tags {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.2vmin;
+}
+.cs-tags:empty {
+  display: none;
+}
+.cs-tags > * {
+  white-space: nowrap;
+}
+/* 세로 화면은 CAM 번호와 버튼만으로 폭이 차서, 표시들은 머리줄 아래 한 줄로 내림
+   (같은 줄에 두면 "CAM 5" 번호가 밀려 내려가거나 표시가 버튼 위로 겹침) */
+@media (orientation: portrait) {
+  .cs-header {
+    flex-wrap: wrap;
+    row-gap: 1.2vmin;
+  }
+  .cs-tags {
+    order: 10;
+    flex-basis: 100%;
+  }
+}
+/* 오른쪽 연결 점·버튼은 줄어들지 않음 */
+.cs-header > :not(.cs-tags):not(.cs-cam):not(.cs-simple-label) {
+  flex-shrink: 0;
 }
 .cs-pvw-tag {
   background: #16a34a;
@@ -68,6 +102,8 @@
   font-size: 4.5vmin;
   padding: 0.3vmin 2vmin;
   border-radius: 1vmin;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .cs-conn {
   font-size: 3.5vmin;
@@ -563,6 +599,8 @@
   font-weight: 900;
   font-size: 5vmin;
   color: var(--cam);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .cs-simple-cam {
   font-weight: 900;

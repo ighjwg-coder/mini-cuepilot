@@ -1,5 +1,5 @@
 // 카메라맨용 CueScreen (/cam/:n)
-// 한눈에: ① 상태 띠(ON AIR / 다음 차례 / 대기) + 카운트다운 → ② 내 샷 → ③ 메모 카드 → ④ 그 다음
+// 한눈에: ① 상태 띠(ON AIR / 다음 차례 / 대기) + 카운트다운 → ② 내 샷 → ③ 메모 카드 → ④ 그 뒤 내 샷 (몇 개 후)
 // 색 약속: 빨강 = ON AIR 전용. 차례가 다가오면 흰색 → 노랑 → 주황으로만 바뀌고 5초 전부터 흔들린다.
 // 단순 탈리(설정 또는 /cam/N?view=tally): 화면 전체가 탈리 램프 — 송출 중 빨강 / PVW 초록 / 그 외 어둡게.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -165,9 +165,9 @@ function CueScreen({ camera }: { camera: number }) {
     !connected || tallyOn
       ? null
       : othersOnAir.length > 0 || labels.length > 0
-        ? `지금 송출: ${[...othersOnAir.map((n) => `CAM ${n}`), ...labels].join(' + ')}`
+        ? `현재 송출 : ${[...othersOnAir.map((n) => `CAM ${n}`), ...labels].join(' + ')}`
         : realTally && !rehearsal
-          ? '지금 송출: 카메라 외 소스 (PPT · 천장 등)'
+          ? '현재 송출 : 카메라 외 소스 (PPT · 천장 등)'
           : null;
   const showPvw = connected && !onAir && tally?.preview === camera && (switcherMode === 'real' || switcherMode === 'mock' || switcherMode === 'vmix' || switcherMode === 'obs');
 
@@ -264,10 +264,12 @@ function CueScreen({ camera }: { camera: number }) {
       <div className={`cs cs-simple cs-simple-${look} ${look === 'onair' && estimated ? 'cs-simple-est' : ''}`} style={style}>
         <header className="cs-header cs-simple-top">
           <span className="cs-simple-label">CAM {camera}</span>
-          {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
-          {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
-          {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
-          <span className="cs-spacer" />
+          {/* 표시들은 이 칸 안에서만 줄바꿈 — CAM 번호·오른쪽 버튼은 한 줄 유지 */}
+          <span className="cs-tags">
+            {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
+            {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
+            {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
+          </span>
           <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
           {icButton}
           {pgmButton}
@@ -316,7 +318,14 @@ function CueScreen({ camera }: { camera: number }) {
     );
   }
 
-  const mainLabel = view?.current ? (notOnAir ? '큐상 지금 내 차례 · 실제 송출 아님' : '지금 내 샷') : manualOnAir ? '다음 큐에서 찍을 샷' : '다음 내 샷';
+  // 수동 컷으로 송출 중: 지금 찍어야 할 샷 = 큐시트의 내 다음 큐. 그 큐가 아직 뒤에 있으면 몇 개 후인지도 (진행 위치와 어긋남을 바로 알게)
+  const mainLabel = view?.current
+    ? notOnAir
+      ? '큐상 지금 내 차례 · 실제 송출 아님'
+      : '지금 내 샷'
+    : manualOnAir
+      ? `이번 큐에서 찍을 샷${next && next.cuesAway > 1 ? ` · 큐시트상 ${next.cuesAway}개 후 차례` : ''}`
+      : '다음 내 샷';
 
   return (
     <div
@@ -327,11 +336,13 @@ function CueScreen({ camera }: { camera: number }) {
 
       <header className="cs-header">
         <span className="cs-cam">CAM {camera}</span>
-        {showPvw && <span className="cs-pvw-tag">PVW</span>}
-        {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
-        {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
-        {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
-        <span className="cs-spacer" />
+        {/* 표시들은 이 칸 안에서만 줄바꿈 — CAM 번호·오른쪽 버튼은 한 줄 유지 */}
+        <span className="cs-tags">
+          {showPvw && <span className="cs-pvw-tag">PVW</span>}
+          {rehearsal && connected && <span className="cs-estimate cs-rehearsal">리허설</span>}
+          {estimated && !rehearsal && connected && <span className="cs-estimate">{byCommand ? '탈리 추정 · 명령 기준' : '탈리 추정'}</span>}
+          {sameCamScreens > 1 && <span className="cs-estimate cs-dup">CAM {camera} 화면 {sameCamScreens}대</span>}
+        </span>
         {state?.held && <span className="cs-hold">HOLD</span>}
         <span className={`cs-conn ${connected ? 'ok' : 'bad'}`}>{connected ? '●' : '● 재연결 중'}</span>
         {icButton}
@@ -414,12 +425,12 @@ function CueScreen({ camera }: { camera: number }) {
         {!mainCue && manualOnAir && <div className="cs-label">큐에 없는 송출 — 수동 컷</div>}
       </main>
 
-      {/* ④ 그 다음 */}
+      {/* ④ 그 뒤 내 샷 */}
       <footer className="cs-footer">
         {upcomingCue && (
           <div className="cs-after">
-            <span className="cs-label">그 다음</span> <b>{upcomingCue.cue.shotSize}</b> <AfterNote note={upcomingCue.cue.note} />
-            <span className="cs-dim"> · {etaText(upcomingCue)}</span>
+            {/* 지금 진행 위치 기준으로 몇 개 후인지 먼저 */}
+            <span className="cs-label">{etaText(upcomingCue)}</span> <b>{upcomingCue.cue.shotSize}</b> <AfterNote note={upcomingCue.cue.note} />
           </div>
         )}
         <div className="cs-meta">
@@ -563,7 +574,7 @@ function SettingsPanel({
             ['25', '25%'],
           ]}
           onChange={(v) => set({ brightness: Number(v) })}
-          help="어두운 예배당에서는 낮추세요"
+          help="어두운 공간에서는 낮추세요"
         />
         <Choice
           label="ON AIR 깜빡임"
@@ -596,7 +607,7 @@ function SettingsPanel({
               ['latch', '탭 켜고 끄기'],
             ]}
             onChange={onIcMode}
-            help="자동: 짧게 탭하면 켜 둠(다시 누르면 끔), 길게 누르면 누르는 동안만. 실수로 켜 두는 게 걱정이면 '누르는 동안'"
+            help="자동: 짧게 탭하면 켜짐(다시 누르면 꺼짐), 길게 누르면 누르는 동안만. 실수로 켜 두는 게 걱정이면 '누르는 동안'"
           />
         )}
         {canPgm() && (
@@ -667,7 +678,7 @@ function urgencyColor(u: number): string {
 
 function etaText(u: UpcomingCue): string {
   if (u.etaMs == null) return u.cuesAway === 1 ? '바로 다음 큐' : `큐 ${u.cuesAway}개 후`;
-  return u.exact ? formatClock(u.etaMs) : `≈ ${formatClock(u.etaMs)}+`;
+  return u.exact ? `${formatClock(u.etaMs)} 후` : `≈ ${formatClock(u.etaMs)}+ 후`;
 }
 
 function wakeLabel(mode: ReturnType<typeof useWakeLock>['mode']) {

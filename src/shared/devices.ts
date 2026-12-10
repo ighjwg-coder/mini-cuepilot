@@ -29,7 +29,7 @@ export const DEVICE_KEYS = {
   IKEGAMI_TAKE: '크로스포인트 전환 명령 (16진수 + {IN} {OUT} 등 자리표시)',
   IKEGAMI_LAN_HOST: '이케가미 프레임 IP[:포트] (기본 3004, mock = 가상 스위처) — 랜 탈리(읽기 전용)',
   IKEGAMI_LAN_CAM_LINKS: 'CAM1, CAM2 … 순서대로 스위처 링크 번호 (1~16, 쉼표 구분, 0 = 없음)',
-  IKEGAMI_LAN_NAMES: '카메라 외 소스 이름 (예: 6=X2,10=PPT) — "지금 송출: PPT" 표시용',
+  IKEGAMI_LAN_NAMES: '카메라 외 소스 이름 (예: 6=X2,10=PPT) — "현재 송출 : PPT" 표시용',
   IKEGAMI_LAN_ID: '캠큐 쪽 통신 ID (기본 0x51, 터치 화면은 0x50)',
   TALLY_SOURCE: '탈리 기준: switcher (스위처 보고값) / gpi (GPI 모듈 실측)',
   GPI_HOST: 'GPI 모듈(Modbus TCP) IP[:포트] (mock = 가상 모듈, 비움 = 사용 안 함)',

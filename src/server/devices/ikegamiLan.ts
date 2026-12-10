@@ -30,7 +30,7 @@ export interface IkegamiLanOptions {
   myId?: number;
   /** camLinks[i] = CAM(i+1) 이 들어간 스위처 링크 번호 (0 = 없음) */
   camLinks: number[];
-  /** 링크 번호 → 이름 (카메라 외 소스를 "지금 송출: PPT" 처럼 보여 줄 때) */
+  /** 링크 번호 → 이름 (카메라 외 소스를 "현재 송출 : PPT" 처럼 보여 줄 때) */
   names?: Record<number, string>;
   retryMs?: number;
   heartbeatMs?: number;

@@ -27,7 +27,7 @@ export const PTT_MODE_LABEL: Record<PttMode, string> = {
   latch: '탭으로 켜고 끄기',
 };
 const PTT_MODE_HELP: Record<PttMode, string> = {
-  auto: '짧게 탭하면 켜 둠(다시 누르면 끔), 길게 누르면 누르는 동안만',
+  auto: '짧게 탭하면 켜짐(다시 누르면 꺼짐), 길게 누르면 누르는 동안만',
   hold: '누르고 있는 동안만 말합니다. 손을 떼면 바로 꺼짐',
   latch: '탭하면 켜 둠, 다시 탭하면 끔',
 };
@@ -109,8 +109,17 @@ export function PttButton({
   );
 }
 
-export function pttHint(mode: PttMode): string {
-  return mode === 'hold' ? '누르는 동안 말하기' : mode === 'latch' ? '탭하면 말하기 켜짐' : '누르고 말하기 · 탭하면 켜 둠';
+export function pttHint(mode: PttMode): ReactNode {
+  if (mode === 'hold') return '누르는 동안 말하기';
+  if (mode === 'latch') return '탭하면 말하기 켜짐';
+  // 자동: 두 줄로 고정 (좁은 버튼에서 "켜 / 둠" 처럼 끊기지 않게)
+  return (
+    <>
+      누르면 말하기
+      <br />
+      탭하면 켜짐
+    </>
+  );
 }
 
 /** 대상: 전체 + 접속한 카메라 */
@@ -242,7 +251,7 @@ export function IntercomPcPanel({ status, compact = false }: { status: IntercomS
         ) : (
           '마이크 없음'
         )}
-        {st.latched && <small>켜 둠 — 누르면 끔</small>}
+        {st.latched && <small>켜짐 — 누르면 꺼짐</small>}
       </PttButton>
       <div className="ic-gate">
         <label onMouseDown={noFocus}>
@@ -486,7 +495,7 @@ export function CueIntercomBar({
       </div>
       <PttButton mode={mode} talk={s.talk} onTalk={(t) => app.setTalk(t, IC_TARGET_ALL)} disabled={disabled} className="cs-ic-ptt">
         {s.sending ? '● 말하는 중' : pttHint(mode)}
-        {s.talk === 'latch' && <small>켜 둠 — 누르면 끔</small>}
+        {s.talk === 'latch' && <small>켜짐 — 누르면 꺼짐</small>}
       </PttButton>
     </div>
   );
@@ -556,7 +565,7 @@ export function IntercomAppPanel({ status }: { status: IntercomStatus | null }) 
       <TargetChips value={target} onChange={changeTarget} cameras={cams} />
       <PttButton mode={mode} talk={s.talk} onTalk={(t) => app.setTalk(t, target)} disabled={s.permission !== 'granted' || !s.joined} className="big">
         {s.sending ? `● 말하는 중 → ${targetLabel(target)}` : pttHint(mode)}
-        {s.talk === 'latch' && <small>켜 둠 — 누르면 끔</small>}
+        {s.talk === 'latch' && <small>켜짐 — 누르면 꺼짐</small>}
       </PttButton>
       <MemberList status={status} me={s.id} />
       <div className="ic-row">

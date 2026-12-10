@@ -60,7 +60,7 @@ ATEM_HOST=mock
 # IKEGAMI_LAN_HOST=192.168.1.59
 # CAM1, CAM2 … 순서대로 스위처 링크 번호 (1~16)
 # IKEGAMI_LAN_CAM_LINKS=1,2,3,4,12,13,14,15
-# 카메라 외 소스 이름 ("지금 송출: PPT" 표시용)
+# 카메라 외 소스 이름 ("현재 송출 : PPT" 표시용)
 # IKEGAMI_LAN_NAMES=6=X2,7=P1,8=P2,9=PLAY,10=PPT,11=INT
 # IKEGAMI_LAN_ID=0x51
 

@@ -1022,6 +1022,12 @@ kbd {
   border-color: #3b82f6;
   color: #fff;
 }
+.app-update-rate {
+  display: block;
+  font-size: 13px;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
 .app-update-err {
   color: #fca5a5;
 }
