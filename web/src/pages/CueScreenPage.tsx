@@ -165,9 +165,9 @@ function CueScreen({ camera }: { camera: number }) {
     !connected || tallyOn
       ? null
       : othersOnAir.length > 0 || labels.length > 0
-        ? `지금 송출: ${[...othersOnAir.map((n) => `CAM ${n}`), ...labels].join(' + ')}`
+        ? `현재 송출 : ${[...othersOnAir.map((n) => `CAM ${n}`), ...labels].join(' + ')}`
         : realTally && !rehearsal
-          ? '지금 송출: 카메라 외 소스 (PPT · 천장 등)'
+          ? '현재 송출 : 카메라 외 소스 (PPT · 천장 등)'
           : null;
   const showPvw = connected && !onAir && tally?.preview === camera && (switcherMode === 'real' || switcherMode === 'mock' || switcherMode === 'vmix' || switcherMode === 'obs');
 
