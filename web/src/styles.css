@@ -574,6 +574,11 @@ kbd {
   outline: 2px solid #ef4444;
   outline-offset: 1px;
 }
+/* 캠큐 PC 보다 옛 버전 앱 */
+.cam-chip.old {
+  outline: 2px dashed #f59e0b;
+  outline-offset: 1px;
+}
 .cmd-log {
   margin-top: 10px;
   font-size: 12px;
@@ -1018,5 +1023,42 @@ kbd {
   color: #fff;
 }
 .app-update-err {
+  color: #fca5a5;
+}
+
+/* 홈: 연결된 폰 버전 */
+.phone-versions {
+  margin-top: 14px;
+}
+.phone-versions h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.phone-versions table {
+  border-collapse: collapse;
+}
+.phone-versions td {
+  padding: 4px 12px 4px 0;
+  vertical-align: middle;
+}
+.phone-old {
+  color: #fbbf24;
+}
+.phone-ok {
+  color: #4ade80;
+}
+/* 홈: 업데이트 기록 */
+.update-history {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.update-history summary {
+  cursor: pointer;
+}
+.update-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.update-history li.bad {
   color: #fca5a5;
 }

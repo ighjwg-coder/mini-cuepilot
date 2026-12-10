@@ -101,10 +101,14 @@ export interface ConnectedClient {
   id: number;
   role: ClientRole;
   camera: number | null;
+  /** 안드로이드 앱 버전 (브라우저·0.1.7 이전 화면이면 null) */
+  app: string | null;
+  /** 이 화면(웹)의 버전 — 캠큐 PC 와 다르면 옛 화면 (0.1.7 이전 화면이면 null) */
+  web: string | null;
 }
 
 export type ClientMessage =
-  | { type: 'hello'; role: ClientRole; camera?: number; pin?: string }
+  | { type: 'hello'; role: ClientRole; camera?: number; pin?: string; app?: string; web?: string }
   | ({ type: 'command' } & ShowCommand)
   | { type: 'ping'; t: number };
 

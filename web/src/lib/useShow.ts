@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientRole, ConnectedClient, ServerMessage, ShowCommand, ShowSnapshot } from '@shared/protocol';
 import type { Service } from '@shared/types';
 import type { IntercomStatus } from '@shared/intercom';
+import { APP_VERSION } from '@shared/version';
+import { appVersion } from './appBridge';
 import { getPin } from './pin';
 
 export interface ShowConnection {
@@ -84,7 +86,10 @@ export function useShow(role: ClientRole, camera?: number, reconnectKey = 0): Sh
         retry = 0;
         lastRx = Date.now();
         setConnected(true);
-        ws.send(JSON.stringify({ type: 'hello', role, camera, pin: role === 'director' ? getPin() : undefined }));
+        // app·web: 디렉터·홈 화면에 폰 앱·화면 버전 표시 (0.1.8~)
+        ws.send(
+          JSON.stringify({ type: 'hello', role, camera, pin: role === 'director' ? getPin() : undefined, app: appVersion() ?? undefined, web: APP_VERSION }),
+        );
         offsetRef.current.rtt = Infinity; // 재접속 시 다시 측정
         ping();
         pingTimer = setInterval(ping, PING_MS);

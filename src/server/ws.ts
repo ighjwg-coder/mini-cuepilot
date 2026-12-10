@@ -17,6 +17,9 @@ const clientMessageSchema = z.discriminatedUnion('type', [
     role: z.enum(['director', 'cam', 'editor', 'viewer']),
     camera: z.number().int().min(MIN_CAMERA).max(MAX_CAMERA).optional(),
     pin: z.string().max(64).optional(),
+    // 0.1.8~: 폰 앱·화면 버전 (디렉터·홈 화면에 표시). 이상한 값은 버림
+    app: z.string().max(32).optional().catch(undefined),
+    web: z.string().max(32).optional().catch(undefined),
   }),
   z.object({ type: z.literal('ping'), t: z.number() }),
 ]);
@@ -24,6 +27,12 @@ const clientMessageSchema = z.discriminatedUnion('type', [
 interface ClientInfo extends ConnectedClient {
   socket: WebSocket;
   remote: string | undefined;
+}
+
+/** 화면에 표시할 버전 문자열만 (숫자·점·영문·하이픈) */
+function cleanVersion(v: string | undefined): string | null {
+  const t = v?.trim();
+  return t && /^[0-9A-Za-z.+-]{1,32}$/.test(t) ? t : null;
 }
 
 /** 명령(GO/BACK/HOLD...)을 보낼 수 있는 역할 */
@@ -52,7 +61,7 @@ export function attachWebSocket(
     for (const socket of clients.keys()) if (socket.readyState === WebSocket.OPEN) socket.send(data);
   };
   const broadcastClients = () =>
-    broadcast({ type: 'clients', clients: [...clients.values()].map(({ id, role, camera }) => ({ id, role, camera })) });
+    broadcast({ type: 'clients', clients: [...clients.values()].map(({ id, role, camera, app, web }) => ({ id, role, camera, app, web })) });
 
   const onState = (snapshot: ReturnType<ShowRuntime['snapshot']>) => broadcast({ type: 'state', ...snapshot });
   const onService = (service: ShowRuntime['service']) => broadcast({ type: 'service', service });
@@ -69,7 +78,7 @@ export function attachWebSocket(
   server.on('upgrade', onUpgrade);
 
   wss.on('connection', (socket, req: IncomingMessage) => {
-    const info: ClientInfo = { id: ++seq, role: 'viewer', camera: null, socket, remote: req.socket.remoteAddress };
+    const info: ClientInfo = { id: ++seq, role: 'viewer', camera: null, app: null, web: null, socket, remote: req.socket.remoteAddress };
     clients.set(socket, info);
     if (serverInfo) send(socket, { type: 'server', ...serverInfo() });
     send(socket, { type: 'service', service: runtime.service });
@@ -102,6 +111,8 @@ export function attachWebSocket(
         const allowed = !wantsControl || access.canControl(info.remote, msg.data.pin);
         info.role = allowed ? msg.data.role : 'viewer';
         info.camera = msg.data.role === 'cam' ? (msg.data.camera ?? null) : null;
+        info.app = cleanVersion(msg.data.app);
+        info.web = cleanVersion(msg.data.web);
         if (wantsControl) send(socket, { type: 'access', canControl: allowed, reason: allowed ? null : access.denyReason() });
         broadcastClients();
       }

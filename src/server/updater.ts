@@ -25,6 +25,9 @@ export const GITHUB_API = 'https://api.github.com';
 export const STOP_FILE = 'update-stop';
 /** 설치를 시작할 때 남기는 기록 (데이터 폴더\updates). 다시 켜진 서버가 결과 판단에 사용 */
 export const PENDING_FILE = 'pending.json';
+/** 업데이트 기록 (데이터 폴더 updates\\ 안, 0.1.8~) */
+export const HISTORY_FILE = 'history.json';
+const HISTORY_MAX = 20;
 /** 릴리스의 Windows 설치 파일 이름 (release.yml) */
 const SETUP_ASSET = /^CamCue-Setup-v(\d+\.\d+\.\d+)-win-x64\.exe$/;
 
@@ -224,6 +227,7 @@ export class Updater {
   private progress: { received: number; total: number } | null = null;
   private message: string | null = null;
   private lastResult: UpdateResult | null = null;
+  private history: UpdateResult[] = [];
   private timers: NodeJS.Timeout[] = [];
   private stopTimer: NodeJS.Timeout | null = null;
   /** 설치 진행 (시험에서 끝날 때까지 기다리는 용도) */
@@ -254,6 +258,7 @@ export class Updater {
 
   /** 지난 업데이트 결과 읽기 + 주기 확인 시작 */
   start() {
+    this.history = this.readHistory();
     this.readPending();
     if (!this.enabled) return;
     const first = setTimeout(() => void this.check(), this.timing.first);
@@ -287,6 +292,7 @@ export class Updater {
       progress: this.progress ? { ...this.progress } : null,
       message: this.message,
       lastResult: this.lastResult,
+      history: this.history.map((h) => ({ ...h })),
       busy,
       local,
       canInstall: local && this.cannotInstall(busy) === null,
@@ -441,8 +447,8 @@ export class Updater {
       rmSync(pendingPath, { force: true });
       throw new UpdateError(500, `설치 프로그램을 실행하지 못했습니다: ${describeError(err)}`);
     }
-    child.on('error', (err) => this.installerEnded(null, err, pendingPath, log));
-    child.on('exit', (code) => this.installerEnded(code, null, pendingPath, log));
+    child.on('error', (err) => this.installerEnded(null, err, pendingPath, log, c.version));
+    child.on('exit', (code) => this.installerEnded(code, null, pendingPath, log, c.version));
     child.unref?.();
     this.stopTimer = setInterval(() => this.pollStop(stopPath, before), this.timing.poll);
     this.stopTimer.unref?.();
@@ -466,7 +472,7 @@ export class Updater {
   }
 
   /** 서버가 아직 살아 있는데 설치 프로그램이 끝남 = 업데이트 안 됨 (UAC 거부 등) */
-  private installerEnded(code: number | null, err: Error | null, pendingPath: string, log: string) {
+  private installerEnded(code: number | null, err: Error | null, pendingPath: string, log: string, to: string) {
     if (this.phase !== 'launching') return;
     this.clearStopTimer();
     rmSync(pendingPath, { force: true });
@@ -477,11 +483,40 @@ export class Updater {
         ? '설치를 취소했습니다 (Windows 권한 확인 창에서 "아니요"를 눌렀거나 창을 닫음). 다시 하려면 [업데이트]를 누르세요.'
         : `설치 프로그램이 업데이트하지 못하고 끝났습니다 (종료 코드 ${code ?? '?'}). 설치 기록: ${log}`;
     this.log(this.message);
+    this.addHistory({ ok: false, from: this.current, to, at: this.now(), message: this.message });
   }
 
   private clearStopTimer() {
     if (this.stopTimer) clearInterval(this.stopTimer);
     this.stopTimer = null;
+  }
+
+  private readHistory(): UpdateResult[] {
+    if (!this.updatesDir) return [];
+    try {
+      const j: unknown = JSON.parse(readFileSync(join(this.updatesDir, HISTORY_FILE), 'utf8'));
+      if (!Array.isArray(j)) return [];
+      return j
+        .filter(
+          (h): h is UpdateResult =>
+            !!h && typeof h.ok === 'boolean' && typeof h.from === 'string' && typeof h.to === 'string' && typeof h.at === 'number' && typeof h.message === 'string',
+        )
+        .slice(0, HISTORY_MAX);
+    } catch {
+      return [];
+    }
+  }
+
+  /** 결과를 기록 맨 앞에 추가 (쓰기 실패는 무시 — 화면 표시만 못 함) */
+  private addHistory(r: UpdateResult) {
+    this.history = [r, ...this.history].slice(0, HISTORY_MAX);
+    if (!this.updatesDir) return;
+    try {
+      mkdirSync(this.updatesDir, { recursive: true });
+      writeFileSync(join(this.updatesDir, HISTORY_FILE), JSON.stringify(this.history, null, 2));
+    } catch {
+      // 무시
+    }
   }
 
   /** 다시 켜진 뒤: 지난 업데이트 결과 */
@@ -509,6 +544,7 @@ export class Updater {
         : `업데이트가 끝나지 않았습니다 (지금 v${this.current}, 받으려던 버전 v${j.to})${typeof j.log === 'string' ? ` — 설치 기록: ${j.log}` : ''}`,
     };
     this.log(this.lastResult.message);
+    this.addHistory(this.lastResult);
     if (ok) this.cleanDownloads(null);
   }
 

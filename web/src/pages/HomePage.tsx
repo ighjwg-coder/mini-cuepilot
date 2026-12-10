@@ -6,6 +6,7 @@ import { api, openLive } from '../lib/api';
 import { cameraColor } from '../lib/format';
 import { QrCode } from '../components/QrCode';
 import { UpdateSection } from '../components/Update';
+import { PhoneVersions } from '../components/PhoneVersions';
 
 export function HomePage() {
   const [services, setServices] = useState<ServiceSummary[]>([]);
@@ -196,6 +197,7 @@ export function HomePage() {
               </a>
             ))}
           </div>
+          <PhoneVersions />
         </section>
 
         <UpdateSection />
