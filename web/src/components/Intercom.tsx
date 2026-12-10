@@ -109,8 +109,17 @@ export function PttButton({
   );
 }
 
-export function pttHint(mode: PttMode): string {
-  return mode === 'hold' ? '누르는 동안 말하기' : mode === 'latch' ? '탭하면 말하기 켜짐' : '누르고 말하기 · 탭하면 켜 둠';
+export function pttHint(mode: PttMode): ReactNode {
+  if (mode === 'hold') return '누르는 동안 말하기';
+  if (mode === 'latch') return '탭하면 말하기 켜짐';
+  // 자동: 두 줄로 고정 (좁은 버튼에서 "켜 / 둠" 처럼 끊기지 않게)
+  return (
+    <>
+      누르면 말하기
+      <br />
+      탭하면 켜짐
+    </>
+  );
 }
 
 /** 대상: 전체 + 접속한 카메라 */
